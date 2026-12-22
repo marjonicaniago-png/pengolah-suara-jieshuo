@@ -48,8 +48,14 @@ local function salinFile(dari, ke)
 end
 
 local function unduh(url, tujuan)
-  local lama = StrictMode.getThreadPolicy()
-  StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().permitAll().build())
+  -- Izinkan internet sebentar di jalur utama Jieshuo
+  local lama = nil
+  local okIzin, errIzin = pcall(function()
+    local Builder = luajava.bindClass("android.os.StrictMode$ThreadPolicy$Builder")
+    lama = StrictMode.getThreadPolicy()
+    StrictMode.setThreadPolicy(Builder().permitAll().build())
+  end)
+  if not okIzin then catat("Izin internet jalur utama gagal diatur: " .. tostring(errIzin)) end
   local ok, hasil = pcall(function()
     local conn = URL(url).openConnection()
     conn.setConnectTimeout(15000)
@@ -75,7 +81,7 @@ local function unduh(url, tujuan)
     conn.disconnect()
     return total
   end)
-  StrictMode.setThreadPolicy(lama)
+  if lama then pcall(function() StrictMode.setThreadPolicy(lama) end) end
   if not ok then error(hasil) end
   return hasil
 end
