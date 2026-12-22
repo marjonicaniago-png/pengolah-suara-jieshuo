@@ -1,0 +1,51 @@
+name: Bangun pengolah.dex
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bangun:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@v4
+
+      - name: Siapkan Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Kompilasi Java
+        run: |
+          mkdir -p out/classes
+          javac --release 8 -encoding UTF-8 -d out/classes $(find src -name '*.java')
+
+      - name: Ubah menjadi pengolah.dex
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          echo "Memakai build-tools: $BT"
+          mkdir -p out/dex
+          "$BT/d8" --release --min-api 26 --output out/dex $(find out/classes -name '*.class')
+          cp out/dex/classes.dex pengolah.dex
+          echo "${{ github.run_number }}" > versi.txt
+          ls -l pengolah.dex versi.txt
+
+      - name: Terbitkan ke Releases (tag terbaru)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete terbaru --yes --cleanup-tag || true
+          gh release create terbaru pengolah.dex versi.txt \
+            --target "${{ github.sha }}" \
+            --title "Pengolah suara terbaru (nomor ${{ github.run_number }})" \
+            --notes "Dibuat otomatis oleh GitHub Actions." \
+            --latest
