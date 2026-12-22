@@ -18,7 +18,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.0";
+    public static final String VERSI = "3.1";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -32,6 +32,8 @@ public class Pengolah {
     private boolean ratakan = false;
     private double penguatDb = 0;
     private boolean fade = true;
+    private int kunci = 0;       // pengunci suara dekat: 0 mati, 1 jauh, 2 sedang, 3 dekat
+    private boolean duaMik = false; // mode dua mikrofon (percobaan, butuh stereo)
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fBass, fTreble, fDesis;
@@ -47,6 +49,11 @@ public class Pengolah {
     private double[] tunda;
     private int tundaLen = 0, tundaPos = 0, sisaIdx = -1;
     private double[] y;
+    private DuaMik dm;
+    private double gEnv = 0, gGain = 1, gThr, gLantai, gAtt, gRel, gBuka, gTutup;
+    private int gHold = 0, gHoldFrame;
+    // Statistik untuk laporan
+    private long bebanNs = 0, frameTotal = 0, frameTutup = 0;
 
     public String versi() {
         return VERSI;
@@ -64,6 +71,8 @@ public class Pengolah {
         else if ("ratakan".equals(kunci)) ratakan = nilai != 0;
         else if ("penguat".equals(kunci)) penguatDb = nilai;
         else if ("fade".equals(kunci)) fade = nilai != 0;
+        else if ("kunci".equals(kunci)) this.kunci = (int) nilai;
+        else if ("duamik".equals(kunci)) duaMik = nilai != 0;
     }
 
     public void siapkan() {
@@ -104,6 +113,23 @@ public class Pengolah {
             dsRel = 1 - Math.exp(-1.0 / (0.060 * sr));
             dsMin = desis == 1 ? 0.5 : 0.25;
         }
+        dm = (duaMik && ch == 2) ? new DuaMik() : null;
+        if (kunci > 0) {
+            double db = kunci == 1 ? -50 : (kunci == 2 ? -42 : -34);
+            gThr = Math.pow(10, db / 10.0);
+            gLantai = Math.pow(10, -25 / 20.0);
+            gAtt = 1 - Math.exp(-1.0 / (0.020 * sr));
+            gRel = gAtt;
+            gBuka = 1 - Math.exp(-1.0 / (0.002 * sr));
+            gTutup = 1 - Math.exp(-1.0 / (0.080 * sr));
+            gHoldFrame = (int) (0.25 * sr);
+            gEnv = 0;
+            gGain = 1;
+            gHold = 0;
+        }
+        bebanNs = 0;
+        frameTotal = 0;
+        frameTutup = 0;
         gainKiri = 1;
         gainKanan = 1;
         if (ch == 2) {
@@ -131,6 +157,7 @@ public class Pengolah {
     /** Mengolah data PCM 16 bit little endian di tempat. n = jumlah byte. */
     public void proses(byte[] data, int n) {
         if (y == null) siapkan();
+        long mulaiNs = System.nanoTime();
         int frames = n / (2 * ch);
         int idx = 0;
         for (int f = 0; f < frames; f++) {
@@ -140,6 +167,15 @@ public class Pengolah {
                 int p = idx + 2 * c;
                 double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
                 if (fDengung != null) x = fDengung[c].proses(x);
+                y[c] = x;
+            }
+            if (dm != null) {
+                double m = dm.proses(y[0], y[1]);
+                y[0] = m;
+                y[1] = m;
+            }
+            for (int c = 0; c < ch; c++) {
+                double x = y[c];
                 if (fBass != null) x = fBass[c].proses(x);
                 if (fTreble != null) x = fTreble[c].proses(x);
                 if (nr != null) x = nr[c].proses(x);
@@ -156,9 +192,26 @@ public class Pengolah {
                     dsGain[c] += (target < dsGain[c] ? 0.2 : 0.002) * (target - dsGain[c]);
                     x = x - s * (1 - dsGain[c]);
                 }
-                if (ch == 2) x *= (c == 0 ? gainKiri : gainKanan);
                 y[c] = x;
-                energi = Math.max(energi, x * x);
+            }
+
+            // Pengunci suara dekat: suara pelan (jauh) diredam
+            if (kunci > 0) {
+                double m = 0;
+                for (int c = 0; c < ch; c++) m = Math.max(m, y[c] * y[c]);
+                gEnv += (m > gEnv ? gAtt : gRel) * (m - gEnv);
+                boolean buka = gEnv > gThr;
+                if (buka) gHold = gHoldFrame;
+                else if (gHold > 0) gHold--;
+                double target = (buka || gHold > 0) ? 1 : gLantai;
+                gGain += (target > gGain ? gBuka : gTutup) * (target - gGain);
+                if (target < 1) frameTutup++;
+                for (int c = 0; c < ch; c++) y[c] *= gGain;
+            }
+
+            for (int c = 0; c < ch; c++) {
+                if (ch == 2 && dm == null) y[c] *= (c == 0 ? gainKiri : gainKanan);
+                energi = Math.max(energi, y[c] * y[c]);
             }
 
             double g = penguat;
@@ -208,6 +261,59 @@ public class Pengolah {
             }
             idx += 2 * ch;
         }
+        frameTotal += frames;
+        bebanNs += System.nanoTime() - mulaiNs;
+    }
+
+    // ---------------- Alat ukur untuk laporan ----------------
+
+    /** Statistik: beban_ms, detik, tutup_persen, bising_db */
+    public double stat(String nama) {
+        if ("beban_ms".equals(nama)) return bebanNs / 1e6;
+        if ("detik".equals(nama)) return (double) frameTotal / sr;
+        if ("tutup_persen".equals(nama)) return frameTotal == 0 ? 0 : 100.0 * frameTutup / frameTotal;
+        if ("bising_db".equals(nama)) {
+            if (nr == null) return 0;
+            double t = 0;
+            for (PenghilangBising b : nr) t += b.rataDb();
+            return t / nr.length;
+        }
+        return 0;
+    }
+
+    /** Tingkat suara rata-rata (RMS) dalam dB. */
+    public double rmsDb(byte[] d, int n) {
+        double t = 0;
+        int k = 0;
+        for (int i = 0; i + 1 < n; i += 2) {
+            double v = (short) ((d[i] & 0xFF) | (d[i + 1] << 8));
+            t += v * v;
+            k++;
+        }
+        if (k == 0) return -120;
+        return 10 * Math.log10(t / k / (32768.0 * 32768.0) + 1e-12);
+    }
+
+    /** Persentase sampel stereo yang kiri dan kanannya persis sama (100 = stereo palsu). */
+    public double kembar(byte[] d, int n) {
+        int sama = 0, total = 0;
+        for (int i = 0; i + 3 < n; i += 4) {
+            if (d[i] == d[i + 2] && d[i + 1] == d[i + 3]) sama++;
+            total++;
+        }
+        return total == 0 ? 0 : 100.0 * sama / total;
+    }
+
+    /** Selisih kekerasan kiri dibanding kanan, dalam dB. */
+    public double selisihDb(byte[] d, int n) {
+        double l = 0, r = 0;
+        for (int i = 0; i + 3 < n; i += 4) {
+            double a = (short) ((d[i] & 0xFF) | (d[i + 1] << 8));
+            double b = (short) ((d[i + 2] & 0xFF) | (d[i + 3] << 8));
+            l += a * a;
+            r += b * b;
+        }
+        return 10 * Math.log10((l + 1) / (r + 1));
     }
 
     /** Dipanggil sekali saat rekaman dihentikan. */
@@ -314,6 +420,12 @@ public class Pengolah {
         final int belajar;
         int pos = 0;
         long frame = 0;
+        double jumlahDb = 0;
+        long jumlahBingkai = 0;
+
+        double rataDb() {
+            return jumlahBingkai == 0 ? 0 : jumlahDb / jumlahBingkai;
+        }
 
         PenghilangBising(int sr, int kuat) {
             for (int i = 0; i < N; i++) win[i] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * i / N)));
@@ -364,10 +476,14 @@ public class Pengolah {
                 gg = gg > gPrev[k] ? 0.5 * gPrev[k] + 0.5 * gg : 0.75 * gPrev[k] + 0.25 * gg;
                 gPrev[k] = gg;
             }
+            double rata = 0;
             for (int k = 0; k < B; k++) {
                 double a = gPrev[k > 0 ? k - 1 : k], b = gPrev[k], c = gPrev[k < B - 1 ? k + 1 : k];
                 g[k] = (a + 2 * b + c) / 4;
+                rata += g[k];
             }
+            jumlahDb += 20 * Math.log10(rata / B + 1e-9);
+            jumlahBingkai++;
             for (int k = 0; k < B; k++) {
                 re[k] *= g[k];
                 im[k] *= g[k];
@@ -383,6 +499,75 @@ public class Pengolah {
             System.arraycopy(ola, 0, outBuf, 0, H);
             System.arraycopy(inBuf, H, inBuf, 0, N - H);
             frame++;
+        }
+    }
+
+    // =====================================================
+    // Mode dua mikrofon (percobaan)
+    // Suara dekat terdengar jauh lebih keras di salah satu mikrofon,
+    // suara jauh terdengar hampir sama di keduanya. Yang sama diredam.
+    // =====================================================
+    static final class DuaMik {
+        static final int N = 1024, H = 512, B = N / 2 + 1;
+        final double[] win = new double[N];
+        final double[] inL = new double[N], inR = new double[N], ola = new double[N], outBuf = new double[H];
+        final double[] reL = new double[N], imL = new double[N], reR = new double[N], imR = new double[N];
+        final double[] dS = new double[B], gPrev = new double[B];
+        final FFT fft = new FFT(N);
+        int pos = 0;
+
+        DuaMik() {
+            for (int i = 0; i < N; i++) win[i] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * i / N)));
+            for (int k = 0; k < B; k++) gPrev[k] = 1;
+        }
+
+        double proses(double l, double r) {
+            inL[N - H + pos] = l;
+            inR[N - H + pos] = r;
+            double v = outBuf[pos];
+            pos++;
+            if (pos == H) {
+                bingkai();
+                pos = 0;
+            }
+            return v;
+        }
+
+        void bingkai() {
+            for (int i = 0; i < N; i++) {
+                reL[i] = inL[i] * win[i];
+                imL[i] = 0;
+                reR[i] = inR[i] * win[i];
+                imR[i] = 0;
+            }
+            fft.ubah(reL, imL, false);
+            fft.ubah(reR, imR, false);
+            for (int k = 0; k < B; k++) {
+                double pl = reL[k] * reL[k] + imL[k] * imL[k];
+                double pr = reR[k] * reR[k] + imR[k] * imR[k];
+                double d = 10 * Math.log10((pl + 1e-20) / (pr + 1e-20));
+                dS[k] = 0.7 * dS[k] + 0.3 * d;
+                double gg = (Math.abs(dS[k]) - 2) / 6;
+                if (gg < 0.15) gg = 0.15;
+                if (gg > 1) gg = 1;
+                gg = gg > gPrev[k] ? 0.5 * gPrev[k] + 0.5 * gg : 0.75 * gPrev[k] + 0.25 * gg;
+                gPrev[k] = gg;
+                boolean kiri = dS[k] >= 0;
+                double re = (kiri ? reL[k] : reR[k]) * gg, im = (kiri ? imL[k] : imR[k]) * gg;
+                reL[k] = re;
+                imL[k] = im;
+                if (k > 0 && k < N / 2) {
+                    reL[N - k] = re;
+                    imL[N - k] = -im;
+                }
+            }
+            fft.ubah(reL, imL, true);
+            System.arraycopy(ola, H, ola, 0, N - H);
+            for (int i = N - H; i < N; i++) ola[i] = 0;
+            for (int i = 0; i < N; i++) ola[i] += reL[i] * win[i];
+            System.arraycopy(ola, 0, outBuf, 0, H);
+            System.arraycopy(inL, H, inL, 0, N - H);
+            System.arraycopy(inR, H, inR, 0, N - H);
         }
     }
 

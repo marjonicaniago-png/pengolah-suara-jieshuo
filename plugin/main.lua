@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.0
+-- Perekam Suara Jieshuo versi 3.1
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.0"
+local VERSI = "3.1"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -50,6 +50,13 @@ local FILE_CEK = FOLDER_DATA .. "/pustaka_cek.txt"
 local URL_RILIS = "https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/terbaru/"
 local URL_DEX = URL_RILIS .. "pengolah.dex"
 local URL_VERSI = URL_RILIS .. "versi.txt"
+local URL_REPO = "https://raw.githubusercontent.com/marjonicaniago-png/pengolah-suara-jieshuo/main/plugin/"
+local URL_PLUGIN = URL_REPO .. "main.lua"
+local URL_VERSI_PLUGIN = URL_REPO .. "versi_plugin.txt"
+local FILE_CEK_PLUGIN = FOLDER_DATA .. "/plugin_cek.txt"
+local FILE_NOMOR = FOLDER_DATA .. "/nomor_rekaman.txt"
+local FILE_LAPORAN = FOLDER_DATA .. "/laporan.txt"
+local EMAIL_PEMBUAT = "marjoni.rizki@gmail.com"
 local SAMPLE_RATE = 48000
 local CHUNK = 2048
 local MB = 1048576
@@ -188,10 +195,12 @@ local AWAL = {
   -- Pengolah suara (awal = gaya Kajian di masjid)
   olah = "1", gaya = "kajian", bising = "sedang", dengung = "ringan", bass = "-2",
   treble = "0", desis = "ringan", imbang = "0", ratakan = "1", penguat = "0", fade = "1",
+  kunci = "mati", duamik = "0", perbarui = "1",
 }
 local URUTAN = { "format", "kualitas", "mik", "saluran", "batas", "ns", "agc", "aec",
   "peringatan", "telepon", "bagikan", "suara", "bacakan", "pengingat", "nama",
-  "olah", "gaya", "bising", "dengung", "bass", "treble", "desis", "imbang", "ratakan", "penguat", "fade" }
+  "olah", "gaya", "bising", "dengung", "bass", "treble", "desis", "imbang", "ratakan", "penguat", "fade",
+  "kunci", "duamik", "perbarui" }
 
 -- Gaya suara siap pakai
 local GAYA = {
@@ -235,6 +244,8 @@ local PILIHAN = {
     label = { "Kiri lebih keras 6", "Kiri lebih keras 3", "Tengah", "Kanan lebih keras 3", "Kanan lebih keras 6" } },
   { kunci = "penguat", judul = "Penguat suara digital", nilai = { "0", "3", "6", "9", "12" },
     label = { "0, mati", "Plus 3", "Plus 6", "Plus 9", "Plus 12" } },
+  { kunci = "kunci", judul = "Pengunci suara dekat", nilai = { "mati", "jauh", "sedang", "dekat" },
+    label = { "Mati", "Jauh, sekitar 2 sampai 3 meter", "Sedang, sekitar 1 meter", "Dekat, sekitar 30 senti" } },
 }
 local PILIH = {}
 for _, p in ipairs(PILIHAN) do PILIH[p.kunci] = p end
@@ -252,7 +263,8 @@ local TAMPILAN = {
   { "pilih", "desis" }, { "pilih", "imbang" }, { "pilih", "penguat" },
   { "centang", "ratakan", "Penyamaan volume, supaya suara tidak pecah" },
   { "centang", "fade", "Fade masuk dan keluar" },
-  { "tombol", "bPerbarui", "Perbarui pengolah suara sekarang" },
+  { "pilih", "kunci" },
+  { "centang", "duamik", "Mode dua mikrofon, percobaan, otomatis stereo" },
   { "judul", "Bagian kemudahan" },
   { "centang", "peringatan", "Peringatan suara terlalu pelan atau keras" },
   { "centang", "telepon", "Jeda otomatis saat ada telepon" },
@@ -261,6 +273,12 @@ local TAMPILAN = {
   { "centang", "bacakan", "Bacakan durasi dan ukuran file saat selesai" },
   { "centang", "pengingat", "Pengingat tiap 15 menit" },
   { "centang", "nama", "Beri nama saat selesai" },
+  { "judul", "Bagian laporan dan pembaruan" },
+  { "centang", "perbarui", "Periksa pembaruan otomatis, sekali sehari" },
+  { "tombol", "bPeriksaHP", "Periksa kemampuan HP" },
+  { "tombol", "bLaporan", "Buat dan kirim laporan ke email" },
+  { "tombol", "bPerbaruiPlugin", "Perbarui plugin sekarang" },
+  { "tombol", "bPerbarui", "Perbarui pengolah suara sekarang" },
 }
 
 local BITRATE = {
@@ -408,8 +426,13 @@ end
 
 -- Membuat pengolah suara untuk satu rekaman. Mengembalikan objek, atau nil dan alasannya.
 local function buatPengolah(s, ch)
-  local siap, baru = perbaruiPustaka(false)
-  if not siap then return nil, "Pengolah suara belum terunduh, periksa internet" end
+  local fAda = File(folderPustaka(), "pengolah.dex")
+  local baru = false
+  if not (fAda.exists() and fAda.length() > 0) then
+    local siap
+    siap, baru = perbaruiPustaka(true)
+    if not siap then return nil, "Pengolah suara belum terunduh, periksa internet" end
+  end
   if not REK.pustaka then
     local fDex = File(folderPustaka(), "pengolah.dex")
     fDex.setReadOnly()
@@ -430,6 +453,8 @@ local function buatPengolah(s, ch)
   atur("ratakan", s.ratakan == "1" and 1 or 0)
   atur("penguat", s.penguat)
   atur("fade", s.fade == "1" and 1 or 0)
+  atur("kunci", TINGKAT[({ mati = "mati", jauh = "ringan", sedang = "sedang", dekat = "kuat" })[s.kunci] or "mati"] or 0)
+  atur("duamik", (s.duamik == "1" and ch == 2) and 1 or 0)
   p.siapkan()
   return p, baru and "Pengolah suara diperbarui" or nil
 end
@@ -554,6 +579,7 @@ local function nilaiDetik(R)
   if R.puncak == 0 then R.detikNol = R.detikNol + 1 else R.detikNol = 0 end
   if R.detikNol >= 3 and now - R.bisuTerakhir > 30000 then
     R.bisuTerakhir = now
+    catatLog("Peringatan: mikrofon tidak menangkap suara (3 detik sunyi total)")
     bicara("Peringatan, mikrofon tidak menangkap suara. Periksa akses mikrofon, atau tutup aplikasi lain yang memakai mikrofon.")
   end
   if R.s.peringatan == "1" and not R.tes and not terjeda then
@@ -565,25 +591,61 @@ local function nilaiDetik(R)
     if R.detikPelan >= 30 and now - R.peringatTerakhir > 120000 then
       R.peringatTerakhir = now
       R.detikPelan = 0
+      catatLog("Peringatan: suara terlalu pelan selama 30 detik, puncak " .. R.puncak)
       bicara("Suara terlalu pelan. Dekatkan HP ke sumber suara.")
     end
     if R.klip >= 3 and now - R.peringatTerakhir > 60000 then
       R.peringatTerakhir = now
+      catatLog("Peringatan: suara terlalu keras, pecah " .. R.klip .. " kali dalam 1 detik")
       bicara("Suara terlalu keras. Jauhkan HP sedikit.")
     end
   end
+
+  -- Ringkasan tiap menit untuk laporan
+  local db = -120
+  if R.jumSampel > 0 then
+    db = 10 * math.log(R.jumKuadrat / R.jumSampel / 1073741824 + 1e-12, 10)
+  end
+  local m = R.mnt
+  m.detik = m.detik + 1
+  m.jumDb = m.jumDb + db
+  if R.puncak > m.puncak then m.puncak = R.puncak end
+  m.klip = m.klip + R.klip
+  if R.puncak < 300 then m.hening = m.hening + 1 end
+  if terjeda then m.jeda = m.jeda + 1 end
+  if m.detik >= 60 and not R.tes then
+    R.menitKe = R.menitKe + 1
+    local puncakDb = 20 * math.log(m.puncak / 32768 + 1e-9, 10)
+    local wall = (now - R.mulaiMs) / 1000
+    local tersendat = wall - R.dibaca / R.bpd
+    local t = string.format("Menit %d: suara rata-rata %.0f dB, puncak %.0f dB, pecah %d kali, hening %d%%, dijeda %d detik, tersendat %.1f detik",
+      R.menitKe, m.jumDb / m.detik, puncakDb, m.klip, bulat(m.hening * 100 / m.detik), m.jeda, math.max(0, tersendat))
+    if R.olah then
+      local ok, beban = pcall(function() return R.olah.stat("beban_ms") / math.max(1, R.olah.stat("detik")) end)
+      if ok then t = t .. string.format(", beban pengolah %.1f ms per detik", beban) end
+    end
+    catatLog(t)
+    R.mnt = { detik = 0, jumDb = 0, puncak = 0, klip = 0, hening = 0, jeda = 0 }
+  end
+  R.jumKuadrat = 0
+  R.jumSampel = 0
 end
 
 local function analisa(R, n)
   local bb = R.bb
   local puncak = R.puncak
   local klip = R.klip
+  local jk, js = 0, 0
   for i = 0, n - 2, 96 do
     local v = bb.getShort(i)
+    jk = jk + v * v
+    js = js + 1
     if v < 0 then v = -v end
     if v > puncak then puncak = v end
     if v >= 32000 then klip = klip + 1 end
   end
+  R.jumKuadrat = R.jumKuadrat + jk
+  R.jumSampel = R.jumSampel + js
   R.puncak = puncak
   R.klip = klip
   R.jendela = R.jendela + n
@@ -612,8 +674,20 @@ local function periksaBerkala(R)
       bicara("Ada telepon. Rekaman dijeda.")
     elseif not sibuk and R.jedaTelepon then
       R.jedaTelepon = false
+      catatLog("Telepon selesai, rekaman dilanjutkan otomatis")
       bicara("Telepon selesai. Rekaman dilanjutkan.")
     end
+  end
+
+  -- Catat layar mati dan nyala
+  if not R.tes then
+    pcall(function()
+      local nyala = R.pm.isInteractive()
+      if R.layar ~= nil and nyala ~= R.layar then
+        catatLog(nyala and "Layar dinyalakan" or "Layar dimatikan, rekaman tetap berjalan")
+      end
+      R.layar = nyala
+    end)
   end
 
   -- Tes bandingkan 7 detik
@@ -623,7 +697,7 @@ local function periksaBerkala(R)
   local batas = tonumber(R.s.batas) or 0
   if not R.tes and batas > 0 and detik >= batas * 60 then
     bicara("Batas waktu tercapai.")
-    berhentiSimpan()
+    berhentiSimpan("batas waktu")
     return
   end
 
@@ -632,7 +706,7 @@ local function periksaBerkala(R)
     R.memMs = now + 30000
     if File(AKAR).getUsableSpace() < 150 * MB then
       bicara("Memori hampir penuh. Rekaman dihentikan dan disimpan.")
-      berhentiSimpan()
+      berhentiSimpan("memori hampir penuh")
       return
     end
   end
@@ -640,7 +714,7 @@ local function periksaBerkala(R)
   -- Batas ukuran WAV
   if R.raf and R.ditulis > 3900000000 then
     bicara("Batas ukuran file WAV tercapai. Rekaman dihentikan dan disimpan.")
-    berhentiSimpan()
+    berhentiSimpan("batas ukuran WAV")
     return
   end
 
@@ -670,6 +744,7 @@ local function detak(R)
       n = bulat(n)
       if n < 0 then error("Gagal membaca mikrofon, kode " .. n) end
       if n == 0 then break end
+      R.dibaca = R.dibaca + n
       analisa(R, n)
       if R.tes then
         -- Tes Bandingkan: simpan sebelum dan sesudah diolah
@@ -711,7 +786,7 @@ local function jalankanDetak(R)
     local ok, err = pcall(detak, R)
     if not ok then
       gagal("Rekaman berhenti karena kesalahan", err)
-      pcall(berhentiSimpan)
+      pcall(berhentiSimpan, "kesalahan")
       return
     end
     if R.hidup then REK.handler.postDelayed(R.runnable, 40) end
@@ -981,7 +1056,7 @@ end
 mulaiRekam = function(s, modeTes)
   if REK.aktif then return end
   if not REK.handler then REK.handler = Handler(Looper.getMainLooper()) end
-  local ch = (s.saluran == "stereo") and 2 or 1
+  local ch = (s.saluran == "stereo" or s.duamik == "1") and 2 or 1
   local R = {
     s = s, tes = modeTes, sr = SAMPLE_RATE, ch = ch, bpd = SAMPLE_RATE * ch * 2,
     format = modeTes and "wav" or s.format, ditulis = 0, ditulisOlah = 0, tanda = {},
@@ -989,6 +1064,8 @@ mulaiRekam = function(s, modeTes)
     jendela = 0, puncak = 0, klip = 0, detikNol = 0, detikPelan = 0,
     bisuTerakhir = 0, peringatTerakhir = 0, pengingatBerikut = 900,
     cekMs = 0, memMs = 0, flushMs = 0, jedaIngat = 0,
+    dibaca = 0, jumKuadrat = 0, jumSampel = 0, menitKe = 0,
+    mnt = { detik = 0, jumDb = 0, puncak = 0, klip = 0, hening = 0, jeda = 0 },
   }
   local ok, err = pcall(siapkan, R, s, modeTes)
   if not ok then
@@ -997,6 +1074,7 @@ mulaiRekam = function(s, modeTes)
     return
   end
   R.mulaiMs = System.currentTimeMillis()
+  pcall(function() R.pm = service.getSystemService(Context.POWER_SERVICE) end)
   REK.R = R
   REK.aktif = true
   jalankanDetak(R)
@@ -1020,7 +1098,33 @@ mulaiRekam = function(s, modeTes)
     REK.sudahInfoEfek = true
   end
   bicara(teks)
-  catatLog("Mulai: " .. R.path .. " format " .. R.format)
+
+  -- Catatan lengkap untuk laporan (tanpa nama file)
+  local nomor = (tonumber(((bacaTeks(FILE_NOMOR) or ""):match("%d+")) or "") or 0) + 1
+  pcall(tulisTeks, FILE_NOMOR, tostring(nomor), false)
+  R.nomor = nomor
+  local efekAktif = {}
+  for _, e in ipairs(R.efek or {}) do
+    local okN, nm = pcall(function() return e.getClass().getSimpleName() end)
+    table.insert(efekAktif, okN and tostring(nm) or "efek")
+  end
+  catatLog(string.format("Mulai rekaman nomor %d: format %s, kualitas %s, %s, mikrofon %s%s, efek bawaan aktif: %s",
+    nomor, R.format, s.kualitas, ch == 2 and "stereo" or "mono", s.mik, R.mikLuar and " (eksternal terpakai)" or "",
+    #efekAktif > 0 and table.concat(efekAktif, ", ") or "tidak ada"))
+  if s.olah == "1" then
+    if R.olah then
+      catatLog(string.format("Pengolah suara aktif: gaya %s, bising %s, dengung %s, bass %s, treble %s, desis %s, kunci %s, dua mikrofon %s, ratakan %s, penguat %s",
+        s.gaya, s.bising, s.dengung, s.bass, s.treble, s.desis, s.kunci, s.duamik, s.ratakan, s.penguat))
+    end
+  else
+    catatLog("Pengolah suara dimatikan di pengaturan")
+  end
+  pcall(function()
+    local bm = service.getSystemService(Context.BATTERY_SERVICE)
+    R.bateraiAwal = bm.getIntProperty(4)
+    catatLog("Baterai saat mulai: " .. tostring(R.bateraiAwal) .. "%, hemat baterai " ..
+      (R.pm.isPowerSaveMode() and "MENYALA" or "mati"))
+  end)
 end
 
 -- =====================================================
@@ -1049,7 +1153,21 @@ local function selesaiAkhir(R)
   end
   if #R.tanda > 0 then teks = teks .. ", " .. #R.tanda .. " tanda" end
   bicara(teks .. ".")
-  catatLog("Selesai: " .. R.akhirPath)
+  pcall(function()
+    local wall = (System.currentTimeMillis() - R.mulaiMs) / 1000
+    local tersendat = math.max(0, wall - R.dibaca / R.bpd)
+    local t = string.format("Selesai rekaman nomor %s: alasan %s, durasi %s, ukuran %s, tersendat %.1f detik, %d tanda",
+      tostring(R.nomor), R.alasan or "manual", formatDurasi(R.ditulis / R.bpd), formatUkuran(f.length()), tersendat, #R.tanda)
+    if R.olah then
+      local d = math.max(1, R.olah.stat("detik"))
+      t = t .. string.format(", beban pengolah %.1f ms per detik, bising dikurangi rata-rata %.1f dB, pengunci menutup %.0f%%",
+        R.olah.stat("beban_ms") / d, -R.olah.stat("bising_db"), R.olah.stat("tutup_persen"))
+    end
+    catatLog(t)
+    local bm = service.getSystemService(Context.BATTERY_SERVICE)
+    catatLog("Baterai saat selesai: " .. tostring(bm.getIntProperty(4)) .. "%")
+  end)
+  if R.s.perbarui == "1" then nanti(4000, function() REK.cekHarian(false) end) end
   if R.s.bagikan == "1" then
     pcall(function() service.shareFile(R.akhirPath) end)
   end
@@ -1107,12 +1225,40 @@ local function putarFile(path, pengantar, lalu)
   end)
 end
 
+-- Mengukur tingkat bising terendah di file WAV tes (melewati 1 detik pertama)
+local function ukurLantai(path, R)
+  local blok = (SAMPLE_RATE // 4) * 2 * R.ch
+  local raf = RandomAccessFile(path, "r")
+  local buf = byte[blok]
+  raf.seek(44 + SAMPLE_RATE * 2 * R.ch)
+  local minDb = nil
+  while true do
+    local n = raf.read(buf, 0, blok)
+    if n < blok then break end
+    local db = R.olah.rmsDb(buf, n)
+    if not minDb or db < minDb then minDb = db end
+  end
+  raf.close()
+  return minDb
+end
+
 local function putarTes(R)
+  local hasilUkur = nil
+  if R.rafOlah and R.olah then
+    pcall(function()
+      local a = ukurLantai(FILE_TES, R)
+      local b = ukurLantai(FILE_TES_OLAH, R)
+      if a and b then
+        hasilUkur = string.format("Bising sebelum diolah %.0f dB, sesudah %.0f dB, berkurang %.0f dB.", a, b, a - b)
+        catatLog("Tes bandingkan: " .. hasilUkur)
+      end
+    end)
+  end
   local function selesaiTes()
     hapus(FILE_TES)
     hapus(FILE_TES_OLAH)
-    bicara("Tes selesai. Membuka pengaturan.")
-    nanti(2000, function() bukaPengaturan() end)
+    bicara((hasilUkur and (hasilUkur .. " ") or "") .. "Tes selesai. Membuka pengaturan.")
+    nanti(hasilUkur and 7000 or 2000, function() bukaPengaturan() end)
   end
   if R.rafOlah then
     putarFile(FILE_TES, "Sebelum diolah.", function()
@@ -1123,9 +1269,10 @@ local function putarTes(R)
   end
 end
 
-berhentiSimpan = function()
+berhentiSimpan = function(alasan)
   local R = REK.R
   if not R or not R.hidup then return end
+  R.alasan = alasan or "manual"
   hentikanMesin(R)
   REK.R = nil
   if R.tes then putarTes(R) return end
@@ -1134,6 +1281,7 @@ berhentiSimpan = function()
   if R.ditulis < R.bpd then
     hapus(R.path)
     hapus(FILE_CADANGAN)
+    catatLog("Rekaman nomor " .. tostring(R.nomor) .. " terlalu pendek, tidak disimpan")
     bicara("Rekaman terlalu pendek, tidak disimpan.")
     return
   end
@@ -1165,7 +1313,7 @@ local function batalkan()
   hapus(FILE_CADANGAN)
   hapus(FILE_STATUS)
   REK.R = nil
-  catatLog("Dibatalkan: " .. tostring(R.path))
+  catatLog("Rekaman nomor " .. tostring(R.nomor) .. " dibatalkan dan dihapus oleh pengguna")
 end
 
 -- Memperbaiki rekaman yang terputus karena HP mati atau Jieshuo tertutup
@@ -1240,6 +1388,232 @@ local function tentang()
   d.setTitle("Tentang plugin")
   ids.bTutup.onClick = function() d.hide() end
   d.show()
+end
+
+-- =====================================================
+-- PEMERIKSAAN HP, LAPORAN, DAN PEMBARUAN
+-- =====================================================
+local function tampilTeks(judul, teks)
+  local ids = {}
+  local d = LuaDialog(CTX)
+  d.View = loadlayout({ ScrollView, layout_width = "fill", layout_height = "fill",
+    { LinearLayout, orientation = "vertical", layout_width = "fill", padding = "12dp",
+      { TextView, layout_width = "fill", text = teks },
+      { Button, id = "bTutup", text = "Tutup", layout_width = "fill", allCaps = false },
+    } }, ids)
+  d.setTitle(judul)
+  ids.bTutup.onClick = function() d.hide() end
+  d.show()
+end
+
+local function ujiStereo(sumber)
+  local cfg = AudioFormat.CHANNEL_IN_STEREO
+  local minB = AudioRecord.getMinBufferSize(SAMPLE_RATE, cfg, AudioFormat.ENCODING_PCM_16BIT)
+  if minB <= 0 then return "stereo tidak didukung" end
+  local besar = SAMPLE_RATE * 4
+  local rec = AudioRecord(sumber, SAMPLE_RATE, cfg, AudioFormat.ENCODING_PCM_16BIT, math.max(minB * 2, besar * 2))
+  if rec.getState() ~= AudioRecord.STATE_INITIALIZED then
+    pcall(function() rec.release() end)
+    return "tidak bisa dibuka"
+  end
+  local buf = byte[besar]
+  rec.startRecording()
+  local total = 0
+  local t0 = System.currentTimeMillis()
+  while total < besar and System.currentTimeMillis() - t0 < 3000 do
+    local n = bulat(rec.read(buf, total, besar - total))
+    if n <= 0 then break end
+    total = total + n
+  end
+  pcall(function() rec.stop() end)
+  pcall(function() rec.release() end)
+  if total < 4000 then return "tidak ada data suara" end
+  local bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+  local sama, jum, l2, r2 = 0, 0, 0, 0
+  for i = 0, total - 4, 64 do
+    local a = bb.getShort(i)
+    local b = bb.getShort(i + 2)
+    if a == b then sama = sama + 1 end
+    jum = jum + 1
+    l2 = l2 + a * a
+    r2 = r2 + b * b
+  end
+  if l2 + r2 < 10 * jum then return "sunyi total, mikrofon mungkin diblokir" end
+  local kembar = sama * 100 / jum
+  local selisih = 10 * math.log((l2 + 1) / (r2 + 1), 10)
+  return string.format("kiri dan kanan sama persis %.0f%%, selisih %.1f dB, artinya %s", kembar, selisih,
+    kembar > 90 and "stereo palsu (satu mikrofon)" or "dua mikrofon nyata")
+end
+
+local function cekKemampuan()
+  local L = {}
+  local function t(x) L[#L + 1] = tostring(x) end
+  t("Perekam Suara Jieshuo versi " .. VERSI)
+  pcall(function()
+    t("HP: " .. tostring(Build.MANUFACTURER) .. " " .. tostring(Build.MODEL) .. ", Android " ..
+      tostring(Build.VERSION.RELEASE) .. ", SDK " .. tostring(Build.VERSION.SDK_INT))
+  end)
+  pcall(function()
+    local pi = service.getPackageManager().getPackageInfo(service.getPackageName(), 0)
+    t("Jieshuo: " .. tostring(service.getPackageName()) .. " versi " .. tostring(pi.versionName))
+  end)
+  local nomor = (bacaTeks(File(folderPustaka(), "versi.txt").getAbsolutePath()) or ""):match("%d+")
+  t("Pengolah suara: " .. (nomor and ("nomor " .. nomor) or "belum terunduh"))
+  pcall(function() t("Sisa memori: " .. formatUkuran(File(AKAR).getUsableSpace())) end)
+  pcall(function()
+    local bm = service.getSystemService(Context.BATTERY_SERVICE)
+    t("Baterai: " .. tostring(bm.getIntProperty(4)) .. "%")
+  end)
+  pcall(function()
+    local pm = service.getSystemService(Context.POWER_SERVICE)
+    t("Mode hemat baterai: " .. (pm.isPowerSaveMode() and "MENYALA, bisa mengganggu rekaman saat layar mati" or "mati"))
+    t("Jieshuo dikecualikan dari pengoptimalan baterai: " ..
+      (pm.isIgnoringBatteryOptimizations(service.getPackageName()) and "ya" or "TIDAK, rekaman panjang bisa terhenti"))
+  end)
+  pcall(function()
+    local izin = service.checkSelfPermission("android.permission.RECORD_AUDIO")
+    t("Izin mikrofon untuk Jieshuo: " .. (izin == 0 and "diberikan" or "TIDAK diberikan"))
+  end)
+  for _, e in ipairs({ { NoiseSuppressor, "Penghilang bising bawaan" },
+    { AutomaticGainControl, "Penguat suara bawaan" }, { AcousticEchoCanceler, "Peredam gema bawaan" } }) do
+    local ok, ada = pcall(function() return e[1].isAvailable() end)
+    t(e[2] .. ": " .. ((ok and ada) and "tersedia" or "tidak tersedia"))
+  end
+  for _, m in ipairs({ { "audio/mp4a-latm", "M4A (AAC)" }, { "audio/opus", "Opus" } }) do
+    local ok = pcall(function()
+      local c = MediaCodec.createEncoderByType(m[1])
+      c.release()
+    end)
+    t("Format " .. m[2] .. ": " .. (ok and "didukung" or "TIDAK didukung"))
+  end
+  pcall(function()
+    local am = service.getSystemService(Context.AUDIO_SERVICE)
+    local nama = { [15] = "bawaan", [3] = "kabel", [11] = "USB", [22] = "USB headset", [7] = "Bluetooth", [26] = "Bluetooth LE" }
+    local daftar = {}
+    for _, d in ipairs(luajava.astable(am.getDevices(AudioManager.GET_DEVICES_INPUTS))) do
+      local tp = bulat(d.getType())
+      if nama[tp] then
+        local alamat = tostring(d.getAddress() or "")
+        table.insert(daftar, nama[tp] .. (alamat ~= "" and (" (" .. alamat .. ")") or ""))
+      end
+    end
+    t("Mikrofon terdeteksi: " .. (#daftar > 0 and table.concat(daftar, ", ") or "tidak ada"))
+  end)
+  local ok1, h1 = pcall(ujiStereo, MediaRecorder.AudioSource.MIC)
+  t("Uji stereo mikrofon bawah: " .. tostring(h1))
+  local ok2, h2 = pcall(ujiStereo, MediaRecorder.AudioSource.CAMCORDER)
+  t("Uji stereo mikrofon atas: " .. tostring(h2))
+  return L
+end
+
+local function buatLaporan()
+  local L = { "LAPORAN PEREKAM SUARA JIESHUO", "Dibuat: " .. waktuSekarang("dd-MM-yyyy HH:mm:ss"), "",
+    "KEMAMPUAN HP:" }
+  local model = "HP"
+  pcall(function() model = tostring(Build.MANUFACTURER) .. " " .. tostring(Build.MODEL) end)
+  for _, x in ipairs(cekKemampuan()) do L[#L + 1] = "- " .. x end
+  L[#L + 1] = ""
+  L[#L + 1] = "PENGATURAN:"
+  local s = muatSetelan()
+  local baris = {}
+  for _, k in ipairs(URUTAN) do baris[#baris + 1] = k .. "=" .. tostring(s[k]) end
+  L[#L + 1] = table.concat(baris, ", ")
+  L[#L + 1] = ""
+  L[#L + 1] = "CATATAN TERBARU:"
+  local log = {}
+  for b in (bacaTeks(FILE_LOG) or ""):gmatch("[^\n]+") do log[#log + 1] = b end
+  local awal = math.max(1, #log - 400)
+  for i = awal, #log do L[#L + 1] = log[i] end
+  local teks = table.concat(L, "\n")
+  teks = teks:gsub("/Rekaman/[^\n]*", "/Rekaman/(nama file disembunyikan)")
+  if #teks > 90000 then teks = teks:sub(1, 2000) .. "\n...\n" .. teks:sub(-88000) end
+  pcall(tulisTeks, FILE_LAPORAN, teks .. "\n", false)
+  return teks, model
+end
+
+local function kirimEmail(subjek, isi)
+  local Intent = luajava.bindClass("android.content.Intent")
+  local Uri = luajava.bindClass("android.net.Uri")
+  local it = Intent(Intent.ACTION_SENDTO)
+  it.setData(Uri.parse("mailto:" .. EMAIL_PEMBUAT))
+  it.putExtra(Intent.EXTRA_SUBJECT, subjek)
+  it.putExtra(Intent.EXTRA_TEXT, isi)
+  it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  service.startActivity(it)
+end
+
+local function versiLebihBaru(a, b)
+  local pa, pb = {}, {}
+  for x in tostring(a):gmatch("%d+") do pa[#pa + 1] = tonumber(x) end
+  for x in tostring(b):gmatch("%d+") do pb[#pb + 1] = tonumber(x) end
+  for i = 1, math.max(#pa, #pb) do
+    local x, y = pa[i] or 0, pb[i] or 0
+    if x ~= y then return x > y end
+  end
+  return false
+end
+
+local function lokasiPlugin()
+  local src = tostring(debug.getinfo(1, "S").source or "")
+  if src:sub(1, 1) == "@" then src = src:sub(2) end
+  return src
+end
+
+local function pasangPembaruan(versiBaru)
+  local tmp = FOLDER_DATA .. "/main_baru.lua"
+  unduhKe(URL_PLUGIN, tmp, 15000)
+  local isi = bacaTeks(tmp)
+  if not isi or not isi:find("Perekam Suara Jieshuo", 1, true) then error("File pembaruan tidak sah") end
+  local fn, errLoad = load(isi, "=pembaruan")
+  if not fn then error("File pembaruan rusak: " .. tostring(errLoad)) end
+  local tujuan = lokasiPlugin()
+  if tujuan == "" or not File(tujuan).exists() then error("Lokasi plugin tidak ditemukan: " .. tujuan) end
+  salinFile(File(tujuan), File(FOLDER_DATA .. "/main_cadangan.lua"))
+  tulisTeks(tujuan, isi .. "\n", false)
+  hapus(tmp)
+  catatLog("Plugin diperbarui dari versi " .. VERSI .. " ke " .. versiBaru .. ". Cadangan versi lama: main_cadangan.lua")
+end
+
+local function cekPembaruanPlugin(paksa)
+  local sekarang = System.currentTimeMillis()
+  local terakhir = tonumber(((bacaTeks(FILE_CEK_PLUGIN) or ""):match("%d+")) or "") or 0
+  if not paksa and sekarang - terakhir < 86400000 then return end
+  local tmp = FOLDER_DATA .. "/versi_plugin.tmp"
+  local ok, err = pcall(unduhKe, URL_VERSI_PLUGIN, tmp, 6000)
+  if not ok then
+    catatLog("Cek pembaruan plugin gagal: " .. tostring(err))
+    if paksa then bicara("Pemeriksaan gagal. Periksa internet.") end
+    return
+  end
+  pcall(tulisTeks, FILE_CEK_PLUGIN, tostring(sekarang), false)
+  local jauh = (bacaTeks(tmp) or ""):match("%d+[%.%d]*")
+  hapus(tmp)
+  if jauh and versiLebihBaru(jauh, VERSI) then
+    catatLog("Versi plugin baru tersedia: " .. jauh)
+    pilih("Versi baru " .. jauh .. " tersedia. Perbarui sekarang?", { "Ya, perbarui sekarang", "Nanti saja" }, function(i)
+      if i ~= 1 then return end
+      if REK.aktif then
+        bicara("Tidak bisa memperbarui saat merekam.")
+        return
+      end
+      bicara("Mengunduh pembaruan.")
+      nanti(800, function()
+        local ok2, err2 = pcall(pasangPembaruan, jauh)
+        if ok2 then
+          bicara("Plugin diperbarui ke versi " .. jauh .. ". Jalankan plugin lagi untuk memakai versi baru.")
+        else
+          gagal("Pembaruan plugin gagal", err2)
+        end
+      end)
+    end)
+  elseif paksa then
+    bicara("Plugin sudah versi terbaru, " .. VERSI .. ".")
+  end
+end
+
+REK.cekHarian = function(paksa)
+  pcall(perbaruiPustaka, false)
+  cekPembaruanPlugin(paksa)
 end
 
 bukaPengaturan = function()
@@ -1334,6 +1708,48 @@ bukaPengaturan = function()
     end)
   end
 
+  ids.bPeriksaHP.onClick = function()
+    if REK.aktif then
+      bicara("Pemeriksaan HP hanya bisa saat tidak merekam.")
+      return
+    end
+    bicara("Memeriksa kemampuan HP. Mohon tunggu sekitar 5 detik.")
+    nanti(1500, function()
+      local L = cekKemampuan()
+      for _, x in ipairs(L) do catatLog("Periksa HP: " .. x) end
+      tampilTeks("Kemampuan HP", table.concat(L, "\n"))
+    end)
+  end
+
+  ids.bLaporan.onClick = function()
+    if REK.aktif then
+      bicara("Laporan hanya bisa dibuat saat tidak merekam.")
+      return
+    end
+    ambilCentang()
+    pcall(simpanSetelan, s)
+    d.hide()
+    bicara("Menyiapkan laporan. Mohon tunggu sekitar 5 detik.")
+    nanti(1500, function()
+      local teks, model = buatLaporan()
+      local ok = pcall(kirimEmail, "Laporan Perekam Suara Jieshuo " .. VERSI .. ", " .. model, teks)
+      if ok then
+        bicara("Laporan siap di aplikasi email. Periksa, lalu tekan kirim.")
+      else
+        bicara("Aplikasi email tidak ditemukan. Laporan disimpan di folder jieshuo, PerekamBangJoni, file laporan.")
+      end
+    end)
+  end
+
+  ids.bPerbaruiPlugin.onClick = function()
+    d.hide()
+    bicara("Memeriksa pembaruan plugin dan pengolah suara.")
+    nanti(800, function()
+      pcall(perbaruiPustaka, true)
+      cekPembaruanPlugin(true)
+    end)
+  end
+
   ids.bSimpan.onClick = function()
     ambilCentang()
     local ok, err = pcall(simpanSetelan, s)
@@ -1399,15 +1815,18 @@ local function menuKontrol()
     elseif i == 2 then
       if R.jeda then
         R.jeda = false
+        catatLog("Rekaman dilanjutkan oleh pengguna")
         bicara("Rekaman dilanjutkan.")
       else
         R.jeda = true
         R.jedaIngat = System.currentTimeMillis() + 600000
+        catatLog("Rekaman dijeda oleh pengguna")
         bicara("Rekaman dijeda.")
       end
     elseif i == 3 then
       local d = R.ditulis / R.bpd
       table.insert(R.tanda, d)
+      catatLog("Tanda " .. (#R.tanda) .. " pada " .. formatJam(d))
       bicara("Tanda " .. #R.tanda .. " pada " .. formatDurasi(d))
     elseif i == 4 then
       local t = "Sudah merekam " .. formatDurasi(R.ditulis / R.bpd)
