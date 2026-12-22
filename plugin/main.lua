@@ -428,7 +428,9 @@ end
 local function buatPengolah(s, ch)
   local fAda = File(folderPustaka(), "pengolah.dex")
   local baru = false
-  if not (fAda.exists() and fAda.length() > 0) then
+  local nomorLokal = tonumber(((bacaTeks(File(folderPustaka(), "versi.txt").getAbsolutePath()) or ""):match("%d+")) or "") or 0
+  -- Versi 3.1 butuh pengolah nomor 3 ke atas (pengunci suara dekat dan dua mikrofon)
+  if not (fAda.exists() and fAda.length() > 0) or nomorLokal < 3 then
     local siap
     siap, baru = perbaruiPustaka(true)
     if not siap then return nil, "Pengolah suara belum terunduh, periksa internet" end
