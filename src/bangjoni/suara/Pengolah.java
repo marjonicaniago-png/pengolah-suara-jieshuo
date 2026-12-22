@@ -1,0 +1,443 @@
+package bangjoni.suara;
+
+/**
+ * Pengolah suara untuk Perekam Suara Jieshuo versi 3.0.
+ * Buatan Bang Joni. Kritik dan saran: marjoni.rizki@gmail.com
+ *
+ * Urutan pengolahan tiap sampel:
+ * penyaring dengung -> bass -> treble -> penghilang bising cerdas
+ * -> pengurang desis -> keseimbangan kiri-kanan -> penyamaan volume
+ * -> penguat digital -> pembatas (anti pecah) -> fade masuk -> tunda (untuk fade keluar)
+ *
+ * Cara pakai dari Lua:
+ *   p = kelas.newInstance()
+ *   p.atur("sr", 48000) ... p.siapkan()
+ *   p.proses(buf, n)          -- mengolah data PCM 16 bit di tempat
+ *   p.mulaiSelesai()          -- saat berhenti
+ *   n = p.ambilSisa(buf, max) -- ambil ekor rekaman (dengan fade keluar) sampai 0
+ */
+public class Pengolah {
+
+    public static final String VERSI = "3.0";
+
+    // ---------------- Pengaturan ----------------
+    private int sr = 48000;
+    private int ch = 1;
+    private int bising = 0;     // 0 mati, 1 ringan, 2 sedang, 3 kuat
+    private int dengung = 0;    // 0 mati, 1 ringan, 2 kuat
+    private double bassDb = 0;
+    private double trebleDb = 0;
+    private int desis = 0;      // 0 mati, 1 ringan, 2 kuat
+    private double imbangDb = 0; // positif = kanan lebih keras
+    private boolean ratakan = false;
+    private double penguatDb = 0;
+    private boolean fade = true;
+
+    // ---------------- Keadaan ----------------
+    private Biquad[] fDengung, fBass, fTreble, fDesis;
+    private PenghilangBising[] nr;
+    private double[] dsEnvS, dsEnvF, dsGain;
+    private double dsAtt, dsRel, dsMin;
+    private double gainKiri = 1, gainKanan = 1;
+    private double lvEnv = 1e-9, lvGainDb = 0, lvGain = 1, lvA, lvAtt16, lvRel16;
+    private double penguat = 1;
+    private double limGain = 1, limRel;
+    private long keluarFrame = 0;
+    private int fadeMasukFrame = 1;
+    private double[] tunda;
+    private int tundaLen = 0, tundaPos = 0, sisaIdx = -1;
+    private double[] y;
+
+    public String versi() {
+        return VERSI;
+    }
+
+    public void atur(String kunci, double nilai) {
+        if ("sr".equals(kunci)) sr = (int) nilai;
+        else if ("ch".equals(kunci)) ch = (int) nilai;
+        else if ("bising".equals(kunci)) bising = (int) nilai;
+        else if ("dengung".equals(kunci)) dengung = (int) nilai;
+        else if ("bass".equals(kunci)) bassDb = nilai;
+        else if ("treble".equals(kunci)) trebleDb = nilai;
+        else if ("desis".equals(kunci)) desis = (int) nilai;
+        else if ("imbang".equals(kunci)) imbangDb = nilai;
+        else if ("ratakan".equals(kunci)) ratakan = nilai != 0;
+        else if ("penguat".equals(kunci)) penguatDb = nilai;
+        else if ("fade".equals(kunci)) fade = nilai != 0;
+    }
+
+    public void siapkan() {
+        if (ch < 1) ch = 1;
+        if (ch > 2) ch = 2;
+        fDengung = null;
+        fBass = null;
+        fTreble = null;
+        fDesis = null;
+        nr = null;
+        if (dengung > 0) {
+            fDengung = new Biquad[ch];
+            double f = dengung == 1 ? 80 : 120;
+            for (int c = 0; c < ch; c++) fDengung[c] = Biquad.highPass(sr, f, 0.707);
+        }
+        if (Math.abs(bassDb) > 0.01) {
+            fBass = new Biquad[ch];
+            for (int c = 0; c < ch; c++) fBass[c] = Biquad.lowShelf(sr, 150, bassDb);
+        }
+        if (Math.abs(trebleDb) > 0.01) {
+            fTreble = new Biquad[ch];
+            for (int c = 0; c < ch; c++) fTreble[c] = Biquad.highShelf(sr, 4500, trebleDb);
+        }
+        if (bising > 0) {
+            nr = new PenghilangBising[ch];
+            for (int c = 0; c < ch; c++) nr[c] = new PenghilangBising(sr, bising);
+        }
+        if (desis > 0) {
+            fDesis = new Biquad[ch];
+            dsEnvS = new double[ch];
+            dsEnvF = new double[ch];
+            dsGain = new double[ch];
+            for (int c = 0; c < ch; c++) {
+                fDesis[c] = Biquad.highPass(sr, 5500, 0.707);
+                dsGain[c] = 1;
+            }
+            dsAtt = 1 - Math.exp(-1.0 / (0.001 * sr));
+            dsRel = 1 - Math.exp(-1.0 / (0.060 * sr));
+            dsMin = desis == 1 ? 0.5 : 0.25;
+        }
+        gainKiri = 1;
+        gainKanan = 1;
+        if (ch == 2) {
+            if (imbangDb > 0) gainKiri = Math.pow(10, -imbangDb / 20.0);
+            if (imbangDb < 0) gainKanan = Math.pow(10, imbangDb / 20.0);
+        }
+        lvA = 1 - Math.exp(-1.0 / (0.050 * sr));
+        lvAtt16 = 1 - Math.exp(-16.0 / (0.010 * sr));
+        lvRel16 = 1 - Math.exp(-16.0 / (1.000 * sr));
+        lvEnv = 1e-9;
+        lvGainDb = 0;
+        lvGain = 1;
+        penguat = Math.pow(10, penguatDb / 20.0);
+        limGain = 1;
+        limRel = 1 - Math.exp(-1.0 / (0.100 * sr));
+        keluarFrame = 0;
+        fadeMasukFrame = fade ? (int) (0.3 * sr) : 1;
+        tundaLen = fade ? (int) (0.3 * sr) : 0;
+        tunda = tundaLen > 0 ? new double[tundaLen * ch] : null;
+        tundaPos = 0;
+        sisaIdx = -1;
+        y = new double[ch];
+    }
+
+    /** Mengolah data PCM 16 bit little endian di tempat. n = jumlah byte. */
+    public void proses(byte[] data, int n) {
+        if (y == null) siapkan();
+        int frames = n / (2 * ch);
+        int idx = 0;
+        for (int f = 0; f < frames; f++) {
+            double puncak = 0;
+            double energi = 0;
+            for (int c = 0; c < ch; c++) {
+                int p = idx + 2 * c;
+                double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
+                if (fDengung != null) x = fDengung[c].proses(x);
+                if (fBass != null) x = fBass[c].proses(x);
+                if (fTreble != null) x = fTreble[c].proses(x);
+                if (nr != null) x = nr[c].proses(x);
+                if (fDesis != null) {
+                    double s = fDesis[c].proses(x);
+                    double as = Math.abs(s), af = Math.abs(x);
+                    dsEnvS[c] += (as > dsEnvS[c] ? dsAtt : dsRel) * (as - dsEnvS[c]);
+                    dsEnvF[c] += (af > dsEnvF[c] ? dsAtt : dsRel) * (af - dsEnvF[c]);
+                    double target = 1;
+                    if (dsEnvS[c] > 0.01 && dsEnvS[c] > 0.5 * dsEnvF[c]) {
+                        target = 0.5 * dsEnvF[c] / dsEnvS[c];
+                    }
+                    if (target < dsMin) target = dsMin;
+                    dsGain[c] += (target < dsGain[c] ? 0.2 : 0.002) * (target - dsGain[c]);
+                    x = x - s * (1 - dsGain[c]);
+                }
+                if (ch == 2) x *= (c == 0 ? gainKiri : gainKanan);
+                y[c] = x;
+                energi = Math.max(energi, x * x);
+            }
+
+            double g = penguat;
+            if (ratakan) {
+                lvEnv += lvA * (energi - lvEnv);
+                if ((keluarFrame & 15) == 0) {
+                    double levelDb = 10 * Math.log10(lvEnv + 1e-12);
+                    double mau = lvGainDb;
+                    if (levelDb > -50) {
+                        mau = -20 - levelDb;
+                        if (mau > 12) mau = 12;
+                        if (mau < -12) mau = -12;
+                    }
+                    lvGainDb += (mau < lvGainDb ? lvAtt16 : lvRel16) * (mau - lvGainDb);
+                    lvGain = Math.pow(10, lvGainDb / 20.0);
+                }
+                g *= lvGain;
+            }
+
+            for (int c = 0; c < ch; c++) {
+                y[c] *= g;
+                double a = Math.abs(y[c]);
+                if (a > puncak) puncak = a;
+            }
+            if (puncak * limGain > 0.944) {
+                limGain = 0.944 / puncak;
+            } else {
+                limGain += (1 - limGain) * limRel;
+            }
+            double fm = 1;
+            if (fade && keluarFrame < fadeMasukFrame) fm = (double) keluarFrame / fadeMasukFrame;
+            keluarFrame++;
+
+            for (int c = 0; c < ch; c++) {
+                double v = y[c] * limGain * fm;
+                if (tunda != null) {
+                    int t = tundaPos * ch + c;
+                    double lama = tunda[t];
+                    tunda[t] = v;
+                    v = lama;
+                }
+                tulis(data, idx + 2 * c, v);
+            }
+            if (tunda != null) {
+                tundaPos++;
+                if (tundaPos >= tundaLen) tundaPos = 0;
+            }
+            idx += 2 * ch;
+        }
+    }
+
+    /** Dipanggil sekali saat rekaman dihentikan. */
+    public void mulaiSelesai() {
+        sisaIdx = 0;
+    }
+
+    /** Mengambil ekor rekaman (dengan fade keluar). Mengembalikan jumlah byte, 0 jika habis. */
+    public int ambilSisa(byte[] keluar, int max) {
+        if (tunda == null || sisaIdx < 0 || sisaIdx >= tundaLen) return 0;
+        int bisa = max / (2 * ch);
+        int sisa = tundaLen - sisaIdx;
+        int jumlah = Math.min(bisa, sisa);
+        int o = 0;
+        for (int i = 0; i < jumlah; i++) {
+            int pos = (tundaPos + sisaIdx) % tundaLen;
+            double fk = 1.0 - (double) sisaIdx / tundaLen;
+            for (int c = 0; c < ch; c++) {
+                tulis(keluar, o, tunda[pos * ch + c] * fk);
+                o += 2;
+            }
+            sisaIdx++;
+        }
+        return o;
+    }
+
+    private static void tulis(byte[] d, int p, double v) {
+        if (Double.isNaN(v) || Double.isInfinite(v)) v = 0;
+        int s = (int) Math.round(v * 32767.0);
+        if (s > 32767) s = 32767;
+        if (s < -32768) s = -32768;
+        d[p] = (byte) s;
+        d[p + 1] = (byte) (s >> 8);
+    }
+
+    // =====================================================
+    // Filter biquad (rumus RBJ Audio EQ Cookbook)
+    // =====================================================
+    static final class Biquad {
+        double b0, b1, b2, a1, a2, x1, x2, y1, y2;
+
+        double proses(double x) {
+            double v = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            if (Math.abs(v) < 1e-25) v = 0;
+            x2 = x1;
+            x1 = x;
+            y2 = y1;
+            y1 = v;
+            return v;
+        }
+
+        static Biquad dari(double b0, double b1, double b2, double a0, double a1, double a2) {
+            Biquad q = new Biquad();
+            q.b0 = b0 / a0;
+            q.b1 = b1 / a0;
+            q.b2 = b2 / a0;
+            q.a1 = a1 / a0;
+            q.a2 = a2 / a0;
+            return q;
+        }
+
+        static Biquad highPass(double fs, double f, double qf) {
+            double w = 2 * Math.PI * f / fs, cs = Math.cos(w), al = Math.sin(w) / (2 * qf);
+            return dari((1 + cs) / 2, -(1 + cs), (1 + cs) / 2, 1 + al, -2 * cs, 1 - al);
+        }
+
+        static Biquad lowShelf(double fs, double f, double db) {
+            double A = Math.pow(10, db / 40.0), w = 2 * Math.PI * f / fs;
+            double cs = Math.cos(w), sn = Math.sin(w);
+            double al = sn / 2 * Math.sqrt(2), sa = 2 * Math.sqrt(A) * al;
+            return dari(A * ((A + 1) - (A - 1) * cs + sa),
+                    2 * A * ((A - 1) - (A + 1) * cs),
+                    A * ((A + 1) - (A - 1) * cs - sa),
+                    (A + 1) + (A - 1) * cs + sa,
+                    -2 * ((A - 1) + (A + 1) * cs),
+                    (A + 1) + (A - 1) * cs - sa);
+        }
+
+        static Biquad highShelf(double fs, double f, double db) {
+            double A = Math.pow(10, db / 40.0), w = 2 * Math.PI * f / fs;
+            double cs = Math.cos(w), sn = Math.sin(w);
+            double al = sn / 2 * Math.sqrt(2), sa = 2 * Math.sqrt(A) * al;
+            return dari(A * ((A + 1) + (A - 1) * cs + sa),
+                    -2 * A * ((A - 1) + (A + 1) * cs),
+                    A * ((A + 1) + (A - 1) * cs - sa),
+                    (A + 1) - (A - 1) * cs + sa,
+                    2 * ((A - 1) - (A + 1) * cs),
+                    (A + 1) - (A - 1) * cs - sa);
+        }
+    }
+
+    // =====================================================
+    // Penghilang bising cerdas (pengurangan spektral)
+    // Belajar dari bising 1,5 detik pertama, lalu terus menyesuaikan.
+    // =====================================================
+    static final class PenghilangBising {
+        static final int N = 1024, H = 512, B = N / 2 + 1;
+        final double[] win = new double[N];
+        final double[] inBuf = new double[N], ola = new double[N], outBuf = new double[H];
+        final double[] re = new double[N], im = new double[N];
+        final double[] ps = new double[B], noise = new double[B], gPrev = new double[B], g = new double[B];
+        final FFT fft = new FFT(N);
+        final double alpha, lantai;
+        final int belajar;
+        int pos = 0;
+        long frame = 0;
+
+        PenghilangBising(int sr, int kuat) {
+            for (int i = 0; i < N; i++) win[i] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * i / N)));
+            for (int k = 0; k < B; k++) gPrev[k] = 1;
+            if (kuat <= 1) {
+                alpha = 1.5;
+                lantai = 0.35;
+            } else if (kuat == 2) {
+                alpha = 2.0;
+                lantai = 0.2;
+            } else {
+                alpha = 3.0;
+                lantai = 0.1;
+            }
+            belajar = (int) (1.5 * sr / H);
+        }
+
+        double proses(double x) {
+            inBuf[N - H + pos] = x;
+            double v = outBuf[pos];
+            pos++;
+            if (pos == H) {
+                bingkai();
+                pos = 0;
+            }
+            return v;
+        }
+
+        void bingkai() {
+            for (int i = 0; i < N; i++) {
+                re[i] = inBuf[i] * win[i];
+                im[i] = 0;
+            }
+            fft.ubah(re, im, false);
+            for (int k = 0; k < B; k++) {
+                double P = re[k] * re[k] + im[k] * im[k];
+                ps[k] = frame == 0 ? P : 0.7 * ps[k] + 0.3 * P;
+                if (frame < belajar) {
+                    noise[k] = frame == 0 ? ps[k] : noise[k] + (ps[k] - noise[k]) / (frame + 1);
+                } else if (ps[k] < noise[k]) {
+                    noise[k] = 0.85 * noise[k] + 0.15 * ps[k];
+                } else {
+                    noise[k] *= 1.0015;
+                }
+                double gg = 1 - alpha * noise[k] / (ps[k] + 1e-20);
+                gg = gg <= 0 ? 0 : Math.sqrt(gg);
+                if (gg < lantai) gg = lantai;
+                gg = gg > gPrev[k] ? 0.5 * gPrev[k] + 0.5 * gg : 0.75 * gPrev[k] + 0.25 * gg;
+                gPrev[k] = gg;
+            }
+            for (int k = 0; k < B; k++) {
+                double a = gPrev[k > 0 ? k - 1 : k], b = gPrev[k], c = gPrev[k < B - 1 ? k + 1 : k];
+                g[k] = (a + 2 * b + c) / 4;
+            }
+            for (int k = 0; k < B; k++) {
+                re[k] *= g[k];
+                im[k] *= g[k];
+                if (k > 0 && k < N / 2) {
+                    re[N - k] *= g[k];
+                    im[N - k] *= g[k];
+                }
+            }
+            fft.ubah(re, im, true);
+            System.arraycopy(ola, H, ola, 0, N - H);
+            for (int i = N - H; i < N; i++) ola[i] = 0;
+            for (int i = 0; i < N; i++) ola[i] += re[i] * win[i];
+            System.arraycopy(ola, 0, outBuf, 0, H);
+            System.arraycopy(inBuf, H, inBuf, 0, N - H);
+            frame++;
+        }
+    }
+
+    // =====================================================
+    // FFT radix-2
+    // =====================================================
+    static final class FFT {
+        final int n;
+        final int[] rev;
+        final double[] cosT, sinT;
+
+        FFT(int n) {
+            this.n = n;
+            rev = new int[n];
+            int bits = Integer.numberOfTrailingZeros(n);
+            for (int i = 0; i < n; i++) rev[i] = Integer.reverse(i) >>> (32 - bits);
+            cosT = new double[n / 2];
+            sinT = new double[n / 2];
+            for (int k = 0; k < n / 2; k++) {
+                cosT[k] = Math.cos(2 * Math.PI * k / n);
+                sinT[k] = Math.sin(2 * Math.PI * k / n);
+            }
+        }
+
+        void ubah(double[] re, double[] im, boolean balik) {
+            for (int i = 0; i < n; i++) {
+                int j = rev[i];
+                if (i < j) {
+                    double t = re[i]; re[i] = re[j]; re[j] = t;
+                    t = im[i]; im[i] = im[j]; im[j] = t;
+                }
+            }
+            for (int size = 2; size <= n; size <<= 1) {
+                int half = size >> 1, step = n / size;
+                for (int i = 0; i < n; i += size) {
+                    for (int j = 0; j < half; j++) {
+                        int k = j * step;
+                        double wr = cosT[k], wi = balik ? sinT[k] : -sinT[k];
+                        int a = i + j, b = a + half;
+                        double tr = re[b] * wr - im[b] * wi;
+                        double ti = re[b] * wi + im[b] * wr;
+                        re[b] = re[a] - tr;
+                        im[b] = im[a] - ti;
+                        re[a] += tr;
+                        im[a] += ti;
+                    }
+                }
+            }
+            if (balik) {
+                double s = 1.0 / n;
+                for (int i = 0; i < n; i++) {
+                    re[i] *= s;
+                    im[i] *= s;
+                }
+            }
+        }
+    }
+}

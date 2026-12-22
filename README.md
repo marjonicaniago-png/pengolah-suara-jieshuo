@@ -19,6 +19,11 @@ https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/t
 - plugin: skrip main.lua untuk Jieshuo
 - .github/workflows: perintah kerja GitHub Actions
 
-## Tahap sekarang
+## Versi 3.0
 
-Uji kecil: plugin/main_uji.lua memastikan Jieshuo bisa memuat pustaka ini.
+- plugin/main.lua: Perekam Suara Jieshuo versi 3.0
+- plugin/main_uji.lua: uji kecil, memastikan Jieshuo bisa memuat pustaka ini
+
+Fitur pengolah suara: penghilang bising cerdas, penyaring dengung dan angin,
+bass, treble, pengurang desis, keseimbangan kiri-kanan, penyamaan volume,
+penguat digital, pembatas anti pecah, serta fade masuk dan keluar.
