@@ -87,9 +87,13 @@ Pengaturan satu per satu:
 - Fade masuk dan keluar: awal dan akhir rekaman masuk perlahan. Setiap rekaman diawali sekitar 0,3 detik hening.
 
 Meredam suara jauh:
-- Pengunci suara dekat: suara yang lebih pelan dari batas tertentu diredam sekitar 25 dB. Jauh berarti suara sampai sekitar 2 sampai 3 meter masih lolos, Sedang sekitar 1 meter, Dekat sekitar 30 senti. Hasil terbaik didapat lewat kalibrasi.
-- Tombol Kalibrasi pengunci suara dekat: menyetel batas pengunci sesuai ruangan dan posisi HP Anda.
-- Mode dua mikrofon, percobaan: memakai dua mikrofon HP untuk membedakan suara dekat dan jauh. Hanya bekerja kalau sumber suara di bawah setengah meter dari HP. Hasilnya disimpan mono.
+- Pengunci suara dekat: saat tidak ada yang bicara, bising ruangan diredam. Pilihannya:
+  - Mati.
+  - Otomatis, pilihan awal: 2 detik pertama dipakai untuk mengukur bising, lalu batasnya terus menyesuaikan sendiri. Tidak perlu kalibrasi.
+  - Jauh, Sedang, Dekat: batas tetap. Jauh berarti suara sampai sekitar 2 sampai 3 meter masih lolos, Sedang sekitar 1 meter, Dekat sekitar 30 senti.
+  - Kalibrasi sesuai tempat: memakai hasil kalibrasi tempat Anda berada.
+- Kekuatan pengunci: Halus meredam sekitar 10 dB, jadi suasana ruangan masih samar terdengar dan ucapan pelan tidak terpotong. Sedang sekitar 18 dB. Kuat sekitar 25 dB. Pilihan awal Halus. Pengunci menunggu 0,4 detik setelah suara berhenti sebelum meredam, supaya jeda antarkata tidak hilang.
+- Mode dua mikrofon: memakai dua mikrofon HP untuk membedakan suara dekat dan jauh. Hanya untuk HP di bawah setengah meter dari mulut, karena suara pelan bisa ikut hilang. Kalau dinyalakan bersama pengunci, pengunci otomatis dilonggarkan. Hasilnya disimpan mono. Untuk kajian, satu mikrofon lebih baik.
 
 Dengar langsung lewat earphone, Mati sampai Keras: selama merekam, Anda mendengar hasil olahan secara langsung. Menyala sendiri kalau earphone kabel atau Bluetooth tersambung, dan berhenti sendiri kalau dicabut. Jeda suaranya sekitar 0,15 detik dengan kabel, lebih lama dengan Bluetooth. Tidak pernah keluar lewat speaker, supaya tidak berdenging.
 
@@ -137,23 +141,35 @@ Tes bandingkan 7 detik:
 2. Tunggu bunyi tanda.
 3. Diam 2 detik, lalu bicara biasa.
 4. Hasil diputar dua kali: "Sebelum diolah", lalu "Sesudah diolah".
-5. Plugin membacakan berapa dB bising berkurang.
+5. Plugin membacakan tingkat bising saat diam sebelum dan sesudah diolah.
 6. Pengaturan terbuka lagi. Ubah pengaturan, lalu ulangi sampai hasilnya paling enak didengar.
 
-Kalibrasi pengunci suara dekat, 10 detik:
-1. Buka pengaturan, lalu ketuk Kalibrasi pengunci suara dekat.
+Kalibrasi pengunci suara dekat, 10 detik. Tombolnya ada di paling atas pengaturan, di bawah Panduan.
+1. Ketuk Kalibrasi pengunci suara dekat.
 2. Letakkan HP di tempat dan posisi yang benar-benar akan dipakai, lalu jangan dipindah.
 3. Setelah bunyi tanda dan getar, diam 3 detik. Biarkan bising ruangan seperti biasa.
 4. Bicara biasa selama 7 detik, dengan suara dan jarak seperti saat merekam sungguhan.
-5. Berhasil: plugin menyebutkan tingkat bising, suara bicara, dan batas pengunci, lalu menyimpannya. Kurang tegas: HP sebaiknya didekatkan, lalu diulang. Belum berhasil: dekatkan HP atau pindah ke tempat lebih tenang.
+5. Kalibrasi mengukur suara yang sudah diolah, sama seperti yang dilihat pengunci.
 
-Kalau pengunci ternyata memotong suara yang diinginkan, ubah Pengunci suara dekat ke Jauh atau Mati.
+Hasil kalibrasi:
+- Berhasil: Anda diminta memberi nama tempat, misalnya Masjid Raya Siak. Hasilnya disimpan bersama lokasi tempat itu.
+- Kurang tegas, selisih suara dan bising di bawah 10 dB: pilih Ulangi dengan HP lebih dekat, atau Simpan saja.
+- Belum berhasil, selisih di bawah 6 dB: pilih Ulangi kalibrasi, Pakai pengunci otomatis untuk tempat ini, atau Batal. Kalau dua kali berturut-turut gagal, plugin menyarankan pengunci otomatis untuk tempat itu.
+
+Pengingat tempat:
+- Setiap mulai merekam dengan pengunci Kalibrasi sesuai tempat, plugin memeriksa lokasi HP. Kalau Anda berada dalam jarak sekitar 150 meter dari tempat tersimpan, hasil kalibrasinya dipakai otomatis dan diumumkan, misalnya "Memakai kalibrasi Masjid Raya Siak".
+- Kalau tempatnya belum pernah dikalibrasi, plugin memakai pengunci otomatis dan mengucapkan "Tempat ini belum dikalibrasi".
+- Fitur ini butuh izin lokasi untuk Jieshuo dan lokasi HP menyala. Tanpa itu, hasil kalibrasi terakhir dipakai di mana saja.
+- Lokasi hanya disimpan di HP, tidak pernah masuk ke log maupun laporan.
+- Tombol Tempat kalibrasi tersimpan membuka daftar semua tempat. Pilih satu tempat untuk memakainya sekarang, mengganti nama, atau menghapusnya.
+
+Kalau pengunci ternyata memotong suara yang diinginkan, ubah Kekuatan pengunci ke Halus, atau Pengunci suara dekat ke Mati.
 
 ## Resep pengaturan
-1. Kajian di masjid, HP di depan ustadz: Opus atau M4A Tinggi, mono, mikrofon Otomatis, gaya Kajian di masjid, lalu kalibrasi pengunci di masjid itu.
+1. Kajian di masjid, HP di depan ustadz: Opus atau M4A Tinggi, mono, mikrofon Otomatis, gaya Kajian di masjid, pengunci Otomatis dan kekuatan Halus. Kalau sering ke masjid yang sama, kalibrasi sekali di sana lalu pilih Kalibrasi sesuai tempat.
 2. Kajian di masjid, HP jauh dari ustadz: gaya Kajian di masjid, pengunci Mati atau Jauh, penguat digital plus 3 sampai plus 6.
 3. Ceramah di ruangan kecil: M4A Tinggi, gaya Ceramah di ruangan kecil, pengunci Sedang atau hasil kalibrasi.
-4. Wawancara dari dekat: gaya Wawancara, pengunci Dekat, atau Mode dua mikrofon dengan HP di bawah setengah meter dari mulut.
+4. Wawancara dari dekat: gaya Wawancara, pengunci Dekat atau Otomatis. Mode dua mikrofon hanya kalau HP di bawah setengah meter dari mulut.
 5. Nasyid atau musik: WAV atau M4A Tinggi, Stereo, mikrofon Mentah kalau didukung, gaya Nasyid atau musik, pengunci Mati.
 6. Rekaman sangat panjang: Opus Normal atau Tinggi, berhenti otomatis 3 jam, pengingat tiap 15 menit, baterai penuh.
 7. Hemat memori: Opus Hemat. Satu jam hanya sekitar 12 MB.
@@ -167,7 +183,7 @@ Jarak antara mulut dan mikrofon adalah penentu mutu terbesar.
 3. Diam 2 detik di awal rekaman, supaya penghilang bising bisa belajar.
 4. Letakkan HP di permukaan lembut, misalnya kain atau sajadah.
 5. Jauhkan dari kipas, AC, dan speaker masjid kalau memungkinkan.
-6. Lakukan kalibrasi di setiap tempat baru.
+6. Kalibrasi sekali di tempat yang sering dipakai. Untuk tempat sesekali, pengunci Otomatis sudah cukup.
 7. Senyapkan notifikasi selama merekam. Jeda otomatis saat telepon tetap bekerja.
 8. Pakai dengar langsung lewat earphone kabel untuk rekaman penting.
 9. Pastikan baterai cukup dan memori lega. Plugin menolak mulai kalau memori kurang dari 300 MB.

@@ -239,7 +239,8 @@ local function lingkungan()
     isIgnoringBatteryOptimizations = function() return true end, getCurrentThermalStatus = function() return 0 end,
   }
   E.PowerManager = { PARTIAL_WAKE_LOCK = 1 }
-  E.Context = { AUDIO_SERVICE = "audio", POWER_SERVICE = "power", BATTERY_SERVICE = "battery", VIBRATOR_SERVICE = "vibrator" }
+  E.Context = { AUDIO_SERVICE = "audio", POWER_SERVICE = "power", BATTERY_SERVICE = "battery", VIBRATOR_SERVICE = "vibrator",
+    LOCATION_SERVICE = "location" }
   E.Build = { MANUFACTURER = "samsung", MODEL = "SM-A566B", VERSION = { RELEASE = "17", SDK_INT = 37 } }
   E.MediaCodec = {
     INFO_OUTPUT_FORMAT_CHANGED = -2, INFO_TRY_AGAIN_LATER = -1, BUFFER_FLAG_CODEC_CONFIG = 2,
@@ -327,9 +328,9 @@ local function lingkungan()
         M.pengolahDibuat = M.pengolahDibuat + 1
         local p = {}
         p._loader = id
-        p.atur = function() end
+        p.atur = function(k, v) M.aturTerakhir = M.aturTerakhir or {}; M.aturTerakhir[k] = v end
         p.siapkan = function() end
-        p.versi = function() return "3.2" end
+        p.versi = function() return "3.3" end
         p.proses = function() end
         p.jadikanMono = function(b, n) return n // 2 end
         p.ambilMonitor = function() return 0 end
@@ -406,6 +407,13 @@ local function lingkungan()
       if n == "audio" then return audioManager end
       if n == "power" then return powerManager end
       if n == "battery" then return { getIntProperty = function() return 70 end } end
+      if n == "location" then
+        return { getLastKnownLocation = function(sumber)
+          if not M.lokasi or sumber ~= "fused" then return nil end
+          local l = M.lokasi
+          return { getTime = function() return M.jam end, getLatitude = function() return l[1] end, getLongitude = function() return l[2] end }
+        end }
+      end
       return { hasVibrator = function() return true end, vibrate = function() catat("Getar") end }
     end,
     getFilesDir = function() return File("/data/jieshuo/files") end,
@@ -413,7 +421,10 @@ local function lingkungan()
     getClassLoader = function() return "induk" end,
     getPackageName = function() return "com.nirenr.talkman" end,
     getPackageManager = function() return { getPackageInfo = function() return { versionName = "20261008" } end } end,
-    checkSelfPermission = function() return 0 end,
+    checkSelfPermission = function(izin)
+      if izin:find("LOCATION") and M.tanpaIzinLokasi then return -1 end
+      return 0
+    end,
     playSoundGestureBegin = function() M.bunyi[#M.bunyi + 1] = { "mulai", M.jam }; catat("Bunyi tanda mulai") end,
     playSoundGestureEnd = function() catat("Bunyi tanda selesai") end,
     shareFile = function() end, click = function() end, startActivity = function() catat("Aplikasi email dibuka") end,

@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.2";
+    public static final String VERSI = "3.3";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -33,7 +33,8 @@ public class Pengolah {
     private boolean ratakan = false;
     private double penguatDb = 0;
     private boolean fade = true;
-    private int kunci = 0;       // pengunci suara dekat: 0 mati, 1 jauh, 2 sedang, 3 dekat
+    private int kunci = 0;       // pengunci suara dekat: 0 mati, 1 jauh, 2 sedang, 3 dekat, 4 otomatis
+    private int kunciKuat = 1;   // kekuatan pengunci: 1 halus, 2 sedang, 3 kuat
     private boolean duaMik = false; // mode dua mikrofon (percobaan, butuh stereo)
     private boolean monitor = false; // dengar langsung lewat earphone
     private double kunciDbManual = Double.NaN; // batas pengunci hasil kalibrasi
@@ -55,6 +56,8 @@ public class Pengolah {
     private DuaMik dm;
     private double gEnv = 0, gGain = 1, gThr, gLantai, gAtt, gRel, gBuka, gTutup;
     private int gHold = 0, gHoldFrame;
+    private double gLantaiAuto = -1, gBelajar = 0, gNaik, gMargin;
+    private long gBelajarFrame;
     // Statistik untuk laporan
     private long bebanNs = 0, frameTotal = 0, frameTutup = 0;
     private short[] monRing;
@@ -81,6 +84,7 @@ public class Pengolah {
         else if ("duamik".equals(kunci)) duaMik = nilai != 0;
         else if ("monitor".equals(kunci)) monitor = nilai != 0;
         else if ("kunciDb".equals(kunci)) kunciDbManual = nilai;
+        else if ("kunciKuat".equals(kunci)) kunciKuat = (int) nilai;
     }
 
     public void siapkan() {
@@ -124,14 +128,23 @@ public class Pengolah {
         dm = (duaMik && ch == 2) ? new DuaMik() : null;
         if (kunci > 0) {
             double db = kunci == 1 ? -50 : (kunci == 2 ? -42 : -34);
-            if (!Double.isNaN(kunciDbManual)) db = kunciDbManual;
+            if (!Double.isNaN(kunciDbManual) && kunci != 4) db = kunciDbManual;
+            // Mode dua mikrofon sudah meredam suara jauh: pengunci dilonggarkan 6 dB
+            if (duaMik && ch == 2) db -= 6;
             gThr = Math.pow(10, db / 10.0);
-            gLantai = Math.pow(10, -25 / 20.0);
+            double redam = kunciKuat <= 1 ? -10 : (kunciKuat == 2 ? -18 : -25);
+            gLantai = Math.pow(10, redam / 20.0);
+            // Pengunci otomatis: belajar bising 2 detik pertama, lalu terus menyesuaikan
+            gLantaiAuto = -1;
+            gBelajar = 0;
+            gBelajarFrame = (long) (2.0 * sr);
+            gMargin = Math.pow(10, ((duaMik && ch == 2) ? 6 : 10) / 10.0);
+            gNaik = Math.pow(10, 0.3 / 10.0 / (sr / 16.0)); // naik 0,3 dB per detik
             gAtt = 1 - Math.exp(-1.0 / (0.020 * sr));
             gRel = gAtt;
             gBuka = 1 - Math.exp(-1.0 / (0.002 * sr));
             gTutup = 1 - Math.exp(-1.0 / (0.080 * sr));
-            gHoldFrame = (int) (0.25 * sr);
+            gHoldFrame = (int) (0.4 * sr);
             gEnv = 0;
             gGain = 1;
             gHold = 0;
@@ -216,6 +229,19 @@ public class Pengolah {
                 double m = 0;
                 for (int c = 0; c < ch; c++) m = Math.max(m, y[c] * y[c]);
                 gEnv += (m > gEnv ? gAtt : gRel) * (m - gEnv);
+                if (kunci == 4) {
+                    if (frameTotal + f < gBelajarFrame) {
+                        gBelajar += gEnv;
+                        gLantaiAuto = gBelajar / (frameTotal + f + 1);
+                    } else if (((frameTotal + f) & 15) == 0) {
+                        if (gEnv < gLantaiAuto) gLantaiAuto += 0.05 * (gEnv - gLantaiAuto);
+                        else gLantaiAuto *= gNaik;
+                    }
+                    double batas = gLantaiAuto * gMargin;
+                    if (batas < 1e-6) batas = 1e-6;   // -60 dB
+                    if (batas > 1e-3) batas = 1e-3;   // -30 dB
+                    gThr = batas;
+                }
                 boolean buka = gEnv > gThr;
                 if (buka) gHold = gHoldFrame;
                 else if (gHold > 0) gHold--;
@@ -336,6 +362,9 @@ public class Pengolah {
         if ("beban_ms".equals(nama)) return bebanNs / 1e6;
         if ("detik".equals(nama)) return (double) frameTotal / sr;
         if ("tutup_persen".equals(nama)) return frameTotal == 0 ? 0 : 100.0 * frameTutup / frameTotal;
+        if ("frame_total".equals(nama)) return frameTotal;
+        if ("frame_tutup".equals(nama)) return frameTutup;
+        if ("batas_db".equals(nama)) return 10 * Math.log10(gThr + 1e-20);
         if ("bising_db".equals(nama)) {
             if (nr == null) return 0;
             double t = 0;

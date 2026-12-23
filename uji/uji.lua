@@ -53,6 +53,7 @@ local function adaUcapanJieshuo(pola)
   return false
 end
 
+M.lokasi = { 0.7000, 102.0000 }
 -- ===== Skenario 1: pertama kali, tawaran panduan, lalu pengaturan dan panduan =====
 jalankanPlugin()
 M.majukan(1500)
@@ -182,6 +183,80 @@ dSet = dialogTampil()
 klik(dSet, "bKalibrasi")
 M.majukan(40000)
 periksa(isiLog():find("Kalibrasi", 1, true) ~= nil, "Kalibrasi berjalan sampai selesai")
+
+-- ===== Skenario 7b: kalibrasi gagal, pilih pengunci otomatis, tempat dikenali lewat lokasi =====
+periksa(isiLog():find("Kalibrasi suara olahan", 1, true) ~= nil, "Kalibrasi mengukur suara olahan")
+local dGagal = dialogTampil()
+periksa(dGagal and dGagal._judul == "Kalibrasi belum berhasil", "Kalibrasi gagal menampilkan pilihan")
+pilihItem(dGagal, 2)
+M.majukan(100)
+local dTempat = dialogTampil()
+periksa(dTempat and dTempat._judul == "Beri nama tempat ini", "Diminta nama tempat")
+dTempat._ids.et._isian = "Masjid Siak"
+klik(dTempat, "bOk")
+M.majukan(9000)
+local isiTempat = M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/tempat_kalibrasi.txt"] or ""
+periksa(isiTempat:find("^Masjid Siak|0.7%d+|102.0%d+|otomatis") ~= nil, "Tempat disimpan dengan lokasi dan pengunci otomatis")
+periksa(setelan():find("kunci=kalibrasi", 1, true) and setelan():find("kunciTempat=Masjid Siak", 1, true), "Setelan memakai kalibrasi tempat")
+periksa(not isiLog():find("0.7", 1, true), "Koordinat lokasi tidak masuk log")
+-- rekam di tempat yang sama
+M.aturTerakhir = {}
+dSet = dialogTampil()
+pilihItem = pilihItem
+local nLog = #isiLog()
+G.REK.cekHarian = nil
+jalankanPlugin()
+M.majukan(8000)
+periksa(adaUcapanJieshuo("Memakai pengunci otomatis untuk Masjid Siak") or (function()
+  for _, u in ipairs(M.ucapanTTS) do if u.teks:find("Masjid Siak", 1, true) then return true end end end)(),
+  "Rekaman di tempat yang sama memakai pengunci tempat itu")
+periksa(M.aturTerakhir.kunci == 4, "Pengolah menerima mode pengunci otomatis")
+periksa(M.aturTerakhir.kunciKuat == 1, "Kekuatan pengunci awal: halus")
+jalankanPlugin()
+M.majukan(1500)
+local dM = dialogTampil()
+pilihItem(dM, 2)
+M.majukan(12000)
+-- pindah tempat
+M.lokasi = { 0.9, 101.4 }
+jalankanPlugin()
+M.majukan(8000)
+local adaBelum = false
+for _, u in ipairs(M.ucapanTTS) do if u.teks:find("belum dikalibrasi", 1, true) then adaBelum = true end end
+periksa(adaBelum or adaUcapanJieshuo("belum dikalibrasi"), "Di tempat lain diberi tahu belum dikalibrasi")
+jalankanPlugin()
+M.majukan(1500)
+pilihItem(dialogTampil(), 2)
+M.majukan(12000)
+-- daftar tempat
+jalankanPlugin()
+M.majukan(500)
+jalankanPlugin()
+M.majukan(1000)
+dSet = dialogTampil()
+klik(dSet, "bTempat")
+M.majukan(200)
+local dDaftar = dialogTampil()
+periksa(dDaftar and dDaftar._judul == "Tempat kalibrasi", "Daftar tempat terbuka")
+pilihItem(dDaftar, 1)
+M.majukan(100)
+pilihItem(dialogTampil(), 3)
+M.majukan(2000)
+periksa((M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/tempat_kalibrasi.txt"] or "x"):match("^%s*$") ~= nil, "Tempat bisa dihapus")
+M.majukan(6000)
+
+-- ===== Skenario 7c: dengar langsung dengan earphone =====
+M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/pengaturan.txt"] = setelan():gsub("dengar=[^\n]*", "dengar=sedang")
+M.earphone = "kabel"
+jalankanPlugin()
+M.majukan(8000)
+periksa(isiLog():find("Dengar langsung aktif", 1, true) and not isiLog():find("Dengar langsung gagal", 1, true), "Dengar langsung berjalan tanpa galat")
+jalankanPlugin()
+M.majukan(1500)
+pilihItem(dialogTampil(), 2)
+M.majukan(12000)
+M.earphone = nil
+M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/pengaturan.txt"] = setelan():gsub("dengar=[^\n]*", "dengar=mati")
 
 -- ===== Skenario 8: suara Jieshuo dipilih =====
 local st = setelan():gsub("ttsMesin=[^\n]*", "ttsMesin=jieshuo")

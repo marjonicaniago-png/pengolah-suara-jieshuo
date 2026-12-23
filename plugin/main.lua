@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.2.3
+-- Perekam Suara Jieshuo versi 3.3
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.2.3"
+local VERSI = "3.3"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -45,7 +45,7 @@ local FILE_LOG = FOLDER_DATA .. "/log.txt"
 local FILE_CADANGAN = FOLDER_DATA .. "/cadangan.aac"
 local FILE_TES = FOLDER_DATA .. "/tes_sebelum.wav"
 local FILE_TES_OLAH = FOLDER_DATA .. "/tes_sesudah.wav"
-local NOMOR_PENGOLAH_MIN = 6
+local NOMOR_PENGOLAH_MIN = 7
 local FILE_MANUAL_DEX = FOLDER_DATA .. "/pengolah.dex"
 local FILE_CEK = FOLDER_DATA .. "/pustaka_cek.txt"
 local URL_RILIS = "https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/terbaru/"
@@ -56,6 +56,8 @@ local URL_PLUGIN = URL_REPO .. "main.lua"
 local URL_VERSI_PLUGIN = URL_REPO .. "versi_plugin.txt"
 local URL_PANDUAN = URL_REPO .. "panduan.txt"
 local FILE_PANDUAN = FOLDER_DATA .. "/panduan.txt"
+local FILE_TEMPAT = FOLDER_DATA .. "/tempat_kalibrasi.txt"
+local JARAK_TEMPAT = 150 -- meter
 local FILE_CEK_PLUGIN = FOLDER_DATA .. "/plugin_cek.txt"
 local FILE_NOMOR = FOLDER_DATA .. "/nomor_rekaman.txt"
 local FILE_LAPORAN = FOLDER_DATA .. "/laporan.txt"
@@ -68,7 +70,7 @@ local CTX = this or service
 -- Status disimpan global supaya tetap ada saat plugin dijalankan lagi
 REK = REK or { aktif = false }
 
-local berhentiSimpan, bukaPengaturan, mulaiRekam
+local berhentiSimpan, bukaPengaturan, mulaiRekam, pilih
 
 -- =====================================================
 -- ALAT BANTU
@@ -207,7 +209,8 @@ local AWAL = {
   -- Pengolah suara (awal = gaya Kajian di masjid)
   olah = "1", gaya = "kajian", bising = "sedang", dengung = "ringan", bass = "-2",
   treble = "0", desis = "ringan", imbang = "0", ratakan = "1", penguat = "0", fade = "1",
-  kunci = "mati", duamik = "0", perbarui = "1", kunciDb = "-42", dengar = "mati",
+  kunci = "otomatis", duamik = "0", perbarui = "1", kunciDb = "-42", dengar = "mati",
+  kunciKuat = "halus", kunciTempat = "",
   -- Suara pemberitahuan
   ttsMesin = "com.google.android.tts", ttsMesinNama = "Google TTS", ttsSuara = "otomatis",
   ttsSuaraNama = "Otomatis, bahasa Indonesia", ttsCepat = "1.0", ttsNada = "1.0", ttsVolume = "1.0", ttsJalur = "media",
@@ -215,7 +218,7 @@ local AWAL = {
 local URUTAN = { "format", "kualitas", "mik", "saluran", "batas", "ns", "agc", "aec",
   "peringatan", "telepon", "bagikan", "suara", "bacakan", "pengingat", "nama",
   "olah", "gaya", "bising", "dengung", "bass", "treble", "desis", "imbang", "ratakan", "penguat", "fade",
-  "kunci", "duamik", "perbarui", "kunciDb", "dengar",
+  "kunci", "duamik", "perbarui", "kunciDb", "dengar", "kunciKuat", "kunciTempat",
   "ttsMesin", "ttsMesinNama", "ttsSuara", "ttsSuaraNama", "ttsCepat", "ttsNada", "ttsVolume", "ttsJalur" }
 
 -- Gaya suara siap pakai
@@ -261,9 +264,11 @@ local PILIHAN = {
     label = { "Kiri lebih keras 6", "Kiri lebih keras 3", "Tengah", "Kanan lebih keras 3", "Kanan lebih keras 6" } },
   { kunci = "penguat", judul = "Penguat suara digital", nilai = { "0", "3", "6", "9", "12" },
     label = { "0, mati", "Plus 3", "Plus 6", "Plus 9", "Plus 12" } },
-  { kunci = "kunci", judul = "Pengunci suara dekat", nilai = { "mati", "jauh", "sedang", "dekat", "kalibrasi" },
-    label = { "Mati", "Jauh, sekitar 2 sampai 3 meter", "Sedang, sekitar 1 meter", "Dekat, sekitar 30 senti",
-      "Hasil kalibrasi" } },
+  { kunci = "kunci", judul = "Pengunci suara dekat", nilai = { "mati", "otomatis", "jauh", "sedang", "dekat", "kalibrasi" },
+    label = { "Mati", "Otomatis, menyesuaikan bising di setiap rekaman", "Jauh, sekitar 2 sampai 3 meter",
+      "Sedang, sekitar 1 meter", "Dekat, sekitar 30 senti", "Kalibrasi sesuai tempat" } },
+  { kunci = "kunciKuat", judul = "Kekuatan pengunci", nilai = { "halus", "sedang", "kuat" },
+    label = { "Halus, suasana ruangan tetap samar terdengar", "Sedang", "Kuat, bising hilang hampir total" } },
   { kunci = "dengar", judul = "Dengar langsung lewat earphone", nilai = { "mati", "pelan", "sedang", "keras" },
     label = { "Mati", "Pelan", "Sedang", "Keras" } },
   { kunci = "ttsMesin", judul = "Mesin suara", dinamis = true },
@@ -283,6 +288,8 @@ for _, p in ipairs(PILIHAN) do PILIH[p.kunci] = p end
 -- Susunan layar pengaturan
 local TAMPILAN = {
   { "tombol", "bPanduan", "Panduan penggunaan" },
+  { "tombol", "bKalibrasi", "Kalibrasi pengunci suara dekat, 10 detik" },
+  { "tombol", "bTempat", "Tempat kalibrasi tersimpan" },
   { "judul", "Bagian perekaman" },
   { "pilih", "format" }, { "pilih", "kualitas" }, { "pilih", "mik" }, { "pilih", "saluran" }, { "pilih", "batas" },
   { "centang", "ns", "Penghilang bising bawaan HP" },
@@ -295,8 +302,8 @@ local TAMPILAN = {
   { "centang", "ratakan", "Penyamaan volume, supaya suara tidak pecah" },
   { "centang", "fade", "Fade masuk dan keluar" },
   { "pilih", "kunci" },
-  { "tombol", "bKalibrasi", "Kalibrasi pengunci suara dekat, 10 detik" },
-  { "centang", "duamik", "Mode dua mikrofon, percobaan, hasil disimpan mono" },
+  { "pilih", "kunciKuat" },
+  { "centang", "duamik", "Mode dua mikrofon, hanya untuk HP di bawah setengah meter dari mulut. Suara pelan bisa ikut hilang" },
   { "pilih", "dengar" },
   { "judul", "Bagian kemudahan" },
   { "centang", "peringatan", "Peringatan suara terlalu pelan atau keras" },
@@ -667,7 +674,8 @@ local function buatPengolah(s, ch, pakaiMonitor)
   atur("ratakan", s.ratakan == "1" and 1 or 0)
   atur("penguat", s.penguat)
   atur("fade", s.fade == "1" and 1 or 0)
-  atur("kunci", TINGKAT[({ mati = "mati", jauh = "ringan", sedang = "sedang", dekat = "kuat", kalibrasi = "sedang" })[s.kunci] or "mati"] or 0)
+  atur("kunci", ({ mati = 0, jauh = 1, sedang = 2, dekat = 3, otomatis = 4, kalibrasi = 2 })[s.kunci] or 0)
+  atur("kunciKuat", ({ halus = 1, sedang = 2, kuat = 3 })[s.kunciKuat] or 1)
   if s.kunci == "kalibrasi" then atur("kunciDb", s.kunciDb) end
   atur("monitor", pakaiMonitor and 1 or 0)
   atur("duamik", (s.duamik == "1" and ch == 2) and 1 or 0)
@@ -736,6 +744,102 @@ local function tanpaEkstensi(path)
 end
 
 -- =====================================================
+-- TEMPAT KALIBRASI DAN LOKASI
+-- Disimpan di HP saja: nama|lintang|bujur|batas dB (atau "otomatis")
+-- =====================================================
+local function bacaTempat()
+  local daftar = {}
+  for baris in (bacaTeks(FILE_TEMPAT) or ""):gmatch("[^\n]+") do
+    local nama, lat, lon, db = baris:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+    if nama then
+      daftar[#daftar + 1] = { nama = nama, lat = tonumber(lat), lon = tonumber(lon), db = db }
+    end
+  end
+  return daftar
+end
+
+local function simpanTempat(daftar)
+  local t = {}
+  for _, x in ipairs(daftar) do
+    t[#t + 1] = (x.nama:gsub("[|\n]", " ")) .. "|" .. (x.lat and string.format("%.6f", x.lat) or "") .. "|" ..
+      (x.lon and string.format("%.6f", x.lon) or "") .. "|" .. tostring(x.db)
+  end
+  tulisTeks(FILE_TEMPAT, table.concat(t, "\n") .. "\n", false)
+end
+
+local function izinLokasi()
+  local ok, ada = pcall(function()
+    return service.checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") == 0
+      or service.checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") == 0
+  end)
+  return ok and ada
+end
+
+-- Lokasi terakhir yang diketahui HP. Mengembalikan lintang, bujur, atau nil dan alasannya.
+local function lokasiSekarang()
+  if not izinLokasi() then return nil, nil, "izin" end
+  local terbaik = nil
+  pcall(function()
+    local lm = service.getSystemService(Context.LOCATION_SERVICE)
+    for _, sumber in ipairs({ "fused", "gps", "network", "passive" }) do
+      local ok, l = pcall(function() return lm.getLastKnownLocation(sumber) end)
+      if ok and l ~= nil and (terbaik == nil or l.getTime() > terbaik.getTime()) then terbaik = l end
+    end
+  end)
+  if terbaik == nil then return nil, nil, "kosong" end
+  if System.currentTimeMillis() - terbaik.getTime() > 3 * 3600 * 1000 then return nil, nil, "lama" end
+  return terbaik.getLatitude(), terbaik.getLongitude()
+end
+
+local function jarakMeter(a1, o1, a2, o2)
+  local r1, r2 = math.rad(a1), math.rad(a2)
+  local da, dlo = math.rad(a2 - a1), math.rad(o2 - o1)
+  local h = math.sin(da / 2) ^ 2 + math.cos(r1) * math.cos(r2) * math.sin(dlo / 2) ^ 2
+  return 6371000 * 2 * math.atan(math.sqrt(h), math.sqrt(1 - h))
+end
+
+local function cariTempat(daftar, lat, lon)
+  local pilihan, jarakMin = nil, nil
+  for i, t in ipairs(daftar) do
+    if t.lat and t.lon then
+      local d = jarakMeter(lat, lon, t.lat, t.lon)
+      if d <= JARAK_TEMPAT and (not jarakMin or d < jarakMin) then pilihan, jarakMin = i, d end
+    end
+  end
+  return pilihan, jarakMin
+end
+
+-- Menentukan pengunci untuk rekaman ini berdasarkan tempat
+local function tentukanPengunci(s, R)
+  if s.kunci ~= "kalibrasi" then return s end
+  local s2 = salin(s)
+  local daftar = bacaTempat()
+  local lat, lon = lokasiSekarang()
+  if lat then
+    local i = cariTempat(daftar, lat, lon)
+    if i then
+      local t = daftar[i]
+      R.nomorTempat = i
+      if t.db == "otomatis" then
+        s2.kunci = "otomatis"
+        R.infoKunci = "Memakai pengunci otomatis untuk " .. t.nama
+      else
+        s2.kunciDb = t.db
+        R.infoKunci = "Memakai kalibrasi " .. t.nama
+      end
+    else
+      s2.kunci = "otomatis"
+      R.infoKunci = "Tempat ini belum dikalibrasi, memakai pengunci otomatis"
+    end
+    return s2
+  end
+  if s.kunciTempat ~= "" then
+    R.infoKunci = "Lokasi tidak diketahui, memakai kalibrasi " .. s.kunciTempat
+  end
+  return s2
+end
+
+-- =====================================================
 -- MESIN PEREKAM
 -- =====================================================
 local function jenisEarphone(am)
@@ -757,21 +861,21 @@ local function aturDengar(R, now)
   local jenis = jenisEarphone(R.am)
   if jenis and not R.dengarAktif then
     local ok, err = pcall(function()
-      if not R.track then
+      if not R.trackDengar then
         local cfg = R.chIn == 2 and AudioFormat.CHANNEL_OUT_STEREO or AudioFormat.CHANNEL_OUT_MONO
         local minB = AudioTrack.getMinBufferSize(R.sr, cfg, AudioFormat.ENCODING_PCM_16BIT)
         local besar = math.max(minB * 2, R.sr * R.chIn * 2 // 8)
-        R.track = AudioTrack(AudioManager.STREAM_MUSIC, R.sr, cfg, AudioFormat.ENCODING_PCM_16BIT, besar, AudioTrack.MODE_STREAM)
-        R.track.setVolume(R.dengarVol)
-        R.trackBesar = besar
+        R.trackDengar = AudioTrack(AudioManager.STREAM_MUSIC, R.sr, cfg, AudioFormat.ENCODING_PCM_16BIT, besar, AudioTrack.MODE_STREAM)
+        R.trackDengar.setVolume(R.dengarVol)
+        R.trackDengarBesar = besar
       end
-      R.track.flush()
-      R.track.play()
+      R.trackDengar.flush()
+      R.trackDengar.play()
     end)
     if ok then
       R.dengarAktif = true
       if R.olah then pcall(function() R.olah.kosongkanMonitor() end) end
-      local jeda = bulat(R.trackBesar * 1000 / (R.sr * R.chIn * 2)) + 60 + (jenis == "Bluetooth" and 200 or 0)
+      local jeda = bulat(R.trackDengarBesar * 1000 / (R.sr * R.chIn * 2)) + 60 + (jenis == "Bluetooth" and 200 or 0)
       catatLog("Dengar langsung aktif lewat earphone " .. jenis .. ", perkiraan jeda " .. jeda .. " milidetik")
     else
       R.dengarVol = nil
@@ -779,15 +883,15 @@ local function aturDengar(R, now)
     end
   elseif not jenis and R.dengarAktif then
     R.dengarAktif = false
-    pcall(function() R.track.pause() end)
-    pcall(function() R.track.flush() end)
+    pcall(function() R.trackDengar.pause() end)
+    pcall(function() R.trackDengar.flush() end)
     catatLog("Earphone terputus, dengar langsung berhenti. Rekaman tetap berjalan.")
   end
 end
 
 local function kirimDengar(R, data, n)
   if not R.dengarAktif or n <= 0 then return end
-  pcall(function() R.track.write(data, 0, n, AudioTrack.WRITE_NON_BLOCKING) end)
+  pcall(function() R.trackDengar.write(data, 0, n, AudioTrack.WRITE_NON_BLOCKING) end)
 end
 local function tulisData(R, n)
   if R.raf then
@@ -890,6 +994,14 @@ local function nilaiDetik(R)
     if R.olah then
       local ok, beban = pcall(function() return R.olah.stat("beban_ms") / math.max(1, R.olah.stat("detik")) end)
       if ok then t = t .. string.format(", beban pengolah %.1f ms per detik", beban) end
+      pcall(function()
+        local ft, fc = R.olah.stat("frame_total"), R.olah.stat("frame_tutup")
+        local dt = ft - (R.mntFt or 0)
+        if dt > 0 and fc > 0 then
+          t = t .. string.format(", pengunci menutup %.0f%%", (fc - (R.mntFc or 0)) * 100 / dt)
+        end
+        R.mntFt, R.mntFc = ft, fc
+      end)
     end
     catatLog(t)
     R.mnt = { detik = 0, jumDb = 0, puncak = 0, klip = 0, hening = 0, jeda = 0 }
@@ -1120,10 +1232,10 @@ local function hentikanMesin(R)
   R.hidup = false
   R.berhentiMs = System.currentTimeMillis()
   pcall(function() System.getProperties().put("bangjoni.perekam.detak", "0") end)
-  if R.track then
-    pcall(function() R.track.stop() end)
-    pcall(function() R.track.release() end)
-    R.track = nil
+  if R.trackDengar then
+    pcall(function() R.trackDengar.stop() end)
+    pcall(function() R.trackDengar.release() end)
+    R.trackDengar = nil
     R.dengarAktif = false
   end
   pcall(function() R.rec.stop() end)
@@ -1256,8 +1368,18 @@ local function siapkan(R, s, modeTes)
   end
 
   -- Pengolah suara (disiapkan sebelum mikrofon dibuka)
-  if s.olah == "1" and not R.kal then
-    local ok, p, info = pcall(buatPengolah, s, R.chIn, R.dengarVol ~= nil)
+  if s.olah == "1" then
+    local sp
+    if R.kal then
+      sp = salin(s)
+      sp.kunci = "mati" -- kalibrasi mengukur suara olahan tanpa pengunci
+    else
+      sp = tentukanPengunci(s, R)
+      if sp.duamik == "1" and sp.kunci ~= "mati" and R.chIn == 2 then
+        R.infoKunci = (R.infoKunci and (R.infoKunci .. ". ") or "") .. "Pengunci dilonggarkan karena mode dua mikrofon"
+      end
+    end
+    local ok, p, info = pcall(buatPengolah, sp, R.chIn, R.dengarVol ~= nil)
     if ok and p then
       R.olah = p
       R.infoOlah = info
@@ -1455,6 +1577,7 @@ mulaiRekam = function(s, modeTes)
   if R.infoOpus then teks = teks .. ". " .. R.infoOpus end
   if R.infoOlah then teks = teks .. ". " .. R.infoOlah end
   if R.infoMentah then teks = teks .. ". " .. R.infoMentah end
+  if R.infoKunci then teks = teks .. ". " .. R.infoKunci end
   if R.dengarVol then
     local j = jenisEarphone(R.am)
     teks = teks .. (j and (", dengar langsung lewat earphone " .. j) or ". Dengar langsung menunggu earphone")
@@ -1494,8 +1617,9 @@ mulaiRekam = function(s, modeTes)
   if s.olah == "1" then
     if R.olah then
       catatLog(string.format("Pengolah suara aktif: gaya %s, bising %s, dengung %s, bass %s, treble %s, desis %s, kunci %s%s, dua mikrofon %s, ratakan %s, penguat %s",
-        s.gaya, s.bising, s.dengung, s.bass, s.treble, s.desis, s.kunci,
-        s.kunci == "kalibrasi" and (" (" .. s.kunciDb .. " dB)") or "", s.duamik, s.ratakan, s.penguat))
+        s.gaya, s.bising, s.dengung, s.bass, s.treble, s.desis, s.kunci .. " " .. tostring(s.kunciKuat),
+        (R.infoKunci and (" (" .. R.infoKunci:gsub(" untuk .*", ""):gsub("Memakai kalibrasi .*", "memakai kalibrasi tempat") .. (R.nomorTempat and (", tempat nomor " .. R.nomorTempat) or "") .. ")") or ""),
+        s.duamik, s.ratakan, s.penguat))
     end
   else
     catatLog("Pengolah suara dimatikan di pengaturan")
@@ -1606,21 +1730,23 @@ local function putarFile(path, pengantar, lalu)
   end)
 end
 
--- Mengukur tingkat bising terendah di file WAV tes (melewati 1 detik pertama)
+-- Mengukur tingkat bising saat diam di file WAV tes: persentil 20 dari potongan 0,25 detik,
+-- melewati 1 detik pertama. Lebih jujur daripada mengambil titik paling sunyi.
 local function ukurLantai(path, R, ch)
   local blok = (SAMPLE_RATE // 4) * 2 * ch
   local raf = RandomAccessFile(path, "r")
   local buf = byte[blok]
   raf.seek(44 + SAMPLE_RATE * 2 * ch)
-  local minDb = nil
+  local daftar = {}
   while true do
     local n = raf.read(buf, 0, blok)
     if n < blok then break end
-    local db = R.olah.rmsDb(buf, n)
-    if not minDb or db < minDb then minDb = db end
+    daftar[#daftar + 1] = R.olah.rmsDb(buf, n)
   end
   raf.close()
-  return minDb
+  if #daftar == 0 then return nil end
+  table.sort(daftar)
+  return daftar[math.max(1, math.ceil(#daftar * 0.2))]
 end
 
 local function putarTes(R)
@@ -1630,7 +1756,9 @@ local function putarTes(R)
       local a = ukurLantai(FILE_TES, R, R.chRaf)
       local b = ukurLantai(FILE_TES_OLAH, R, R.ch)
       if a and b then
-        hasilUkur = string.format("Bising sebelum diolah %.0f dB, sesudah %.0f dB, berkurang %.0f dB.", a, b, a - b)
+        local kurang = a - b
+        hasilUkur = string.format("Bising saat diam sebelum diolah %.0f dB, sesudah %.0f dB, ", a, math.max(b, -90)) ..
+          (kurang > 40 and "berkurang lebih dari 40 dB." or string.format("berkurang %.0f dB.", kurang))
         catatLog("Tes bandingkan: " .. hasilUkur)
       end
     end)
@@ -1650,70 +1778,210 @@ local function putarTes(R)
   end
 end
 
-local function selesaiKalibrasi(R)
-  local ok, lv = pcall(function()
-    local blok = (SAMPLE_RATE // 10) * 2 * R.chRaf
-    local raf = RandomAccessFile(FILE_TES, "r")
-    raf.seek(44)
-    local buf = byte[blok]
-    local bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
-    local hasil = {}
-    while true do
-      local n = raf.read(buf, 0, blok)
-      if n < blok then break end
-      local jk, js = 0, 0
-      for i = 0, n - 2, 16 do
-        local v = bb.getShort(i)
-        jk = jk + v * v
-        js = js + 1
-      end
-      hasil[#hasil + 1] = 10 * math.log(jk / js / 1073741824 + 1e-12, 10)
+-- Membaca tingkat suara per 0,1 detik dari file WAV
+local function bacaTingkat(path, ch)
+  local blok = (SAMPLE_RATE // 10) * 2 * ch
+  local raf = RandomAccessFile(path, "r")
+  raf.seek(44)
+  local buf = byte[blok]
+  local bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+  local hasil = {}
+  while true do
+    local n = raf.read(buf, 0, blok)
+    if n < blok then break end
+    local jk, js = 0, 0
+    for i = 0, n - 2, 16 do
+      local v = bb.getShort(i)
+      jk = jk + v * v
+      js = js + 1
     end
-    raf.close()
-    return hasil
-  end)
-  hapus(FILE_TES)
-  local function persentil(t, p)
-    local c = {}
-    for i, v in ipairs(t) do c[i] = v end
-    table.sort(c)
-    if #c == 0 then return nil end
-    return c[math.max(1, math.ceil(#c * p))]
+    hasil[#hasil + 1] = 10 * math.log(jk / js / 1073741824 + 1e-12, 10)
   end
+  raf.close()
+  return hasil
+end
+
+local function persentil(t, p)
+  local c = {}
+  for i, v in ipairs(t) do c[i] = v end
+  table.sort(c)
+  if #c == 0 then return nil end
+  return c[math.max(1, math.ceil(#c * p))]
+end
+
+-- Menyimpan hasil kalibrasi (angka batas atau "otomatis") untuk sebuah tempat
+local function simpanKalibrasiTempat(nilaiDb, lalu)
+  local lat, lon, alasan = lokasiSekarang()
+  local daftar = bacaTempat()
+  local iDekat = lat and cariTempat(daftar, lat, lon) or nil
+  local function tulis(nama)
+    nama = (nama or ""):gsub("[|\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    if nama == "" then nama = "Tempat " .. (#daftar + 1) end
+    if iDekat then
+      daftar[iDekat].db = nilaiDb
+      daftar[iDekat].nama = nama
+    else
+      daftar[#daftar + 1] = { nama = nama, lat = lat, lon = lon, db = nilaiDb }
+    end
+    pcall(simpanTempat, daftar)
+    local st = muatSetelan()
+    st.kunci = "kalibrasi"
+    if nilaiDb ~= "otomatis" then st.kunciDb = nilaiDb end
+    st.kunciTempat = nama
+    st.olah = "1"
+    pcall(simpanSetelan, st)
+    catatLog("Kalibrasi disimpan untuk sebuah tempat" .. (lat and ", dengan lokasi" or ", tanpa lokasi (" .. tostring(alasan) .. ")"))
+    local info = ""
+    if not lat then
+      info = alasan == "izin" and " Lokasi tidak bisa dipakai karena Jieshuo belum diberi izin lokasi. Kalibrasi ini dipakai di mana saja sampai Abang kalibrasi lagi." or
+        " Lokasi HP belum diketahui, nyalakan lokasi lalu kalibrasi ulang supaya tempat ini dikenali otomatis."
+    end
+    lalu("Disimpan untuk " .. nama .. "." .. info)
+  end
+  local ids = {}
+  local d = LuaDialog(CTX)
+  d.View = loadlayout({ LinearLayout, orientation = "vertical", layout_width = "fill", padding = "12dp",
+    { EditText, id = "et", hint = "Nama tempat, misalnya Masjid Raya Siak", layout_width = "fill", singleLine = true },
+    { Button, id = "bOk", text = "Simpan tempat", layout_width = "fill" },
+  }, ids)
+  if iDekat then pcall(function() ids.et.setText(daftar[iDekat].nama) end) end
+  d.setTitle(iDekat and "Perbarui tempat ini" or "Beri nama tempat ini")
+  pcall(function() d.setCancelable(false) end)
+  ids.bOk.onClick = function()
+    d.hide()
+    local ok, err = pcall(tulis, tostring(ids.et.getText()))
+    if not ok then gagal("Tempat gagal disimpan", err) end
+  end
+  d.show()
+end
+
+local function selesaiKalibrasi(R)
+  local pakaiOlah = R.rafOlah ~= nil and File(FILE_TES_OLAH).exists()
+  local ok, lv = pcall(bacaTingkat, pakaiOlah and FILE_TES_OLAH or FILE_TES, pakaiOlah and R.ch or R.chRaf)
+  hapus(FILE_TES)
+  hapus(FILE_TES_OLAH)
   local diam, ucap = {}, {}
   if ok then
     for i, v in ipairs(lv) do
       local t = (i - 1) / 10
-      if t >= 0.5 and t < 2.8 then diam[#diam + 1] = v end
+      if t >= 0.8 and t < 2.8 then diam[#diam + 1] = v end
       if t >= 3.5 then ucap[#ucap + 1] = v end
     end
   end
   local bising, suara = persentil(diam, 0.5), persentil(ucap, 0.8)
+  local function kePengaturan(teks, lama)
+    bicara(teks)
+    nanti(lama or 8000, function() bukaPengaturan() end)
+  end
   if not bising or not suara then
     gagal("Kalibrasi gagal", ok and "data suara kurang" or lv)
     nanti(4000, function() bukaPengaturan() end)
     return
   end
-  if suara - bising < 6 then
-    local t = string.format("Kalibrasi belum berhasil. Suara bicara hanya %.0f dB di atas bising. Dekatkan HP, atau ulangi di tempat yang lebih tenang.", suara - bising)
-    catatLog(string.format("Kalibrasi gagal: bising %.1f dB, suara bicara %.1f dB", bising, suara))
-    bicara(t)
-    nanti(9000, function() bukaPengaturan() end)
+  local selisih = suara - bising
+  catatLog(string.format("Kalibrasi %s: bising %.1f dB, suara bicara %.1f dB, selisih %.1f dB",
+    pakaiOlah and "suara olahan" or "suara mentah", bising, suara, selisih))
+  -- Batas lebih dekat ke bising: 30 persen dari jarak bising ke suara
+  local batas = bising + 0.3 * selisih
+  local teksBatas = string.format("%.1f", batas)
+
+  local function berhasil(catatan)
+    REK.kalGagal = 0
+    simpanKalibrasiTempat(teksBatas, function(info)
+      kePengaturan(string.format("Kalibrasi berhasil. Pengunci disetel ke %.0f dB. ", batas) .. info .. (catatan or ""), 9000)
+    end)
+  end
+
+  if selisih < 6 then
+    REK.kalGagal = (REK.kalGagal or 0) + 1
+    local saran = REK.kalGagal >= 2 and
+      " Sudah dua kali belum berhasil. Tempat ini mungkin terlalu ramai, atau HP terlalu jauh. Sebaiknya pakai pengunci otomatis untuk tempat ini." or
+      " Dekatkan HP ke sumber suara, atau bicara sedikit lebih keras."
+    bicara(string.format("Kalibrasi belum berhasil. Suara bicara hanya %.0f dB di atas bising.", selisih) .. saran)
+    nanti(REK.kalGagal >= 2 and 9000 or 6000, function()
+      pilih("Kalibrasi belum berhasil", { "Ulangi kalibrasi", "Pakai pengunci otomatis untuk tempat ini", "Batal" }, function(i)
+        if i == 1 then
+          bicara("Diam 3 detik setelah bunyi, lalu bicara 7 detik.")
+          nanti(4000, function() mulaiRekam(muatSetelan(), "kal") end)
+        elseif i == 2 then
+          REK.kalGagal = 0
+          simpanKalibrasiTempat("otomatis", function(info)
+            kePengaturan("Pengunci otomatis dipakai untuk tempat ini. " .. info, 7000)
+          end)
+        else
+          bukaPengaturan()
+        end
+      end)
+    end)
     return
   end
-  local batas = bising + 0.45 * (suara - bising)
-  local st = muatSetelan()
-  st.kunci = "kalibrasi"
-  st.kunciDb = string.format("%.1f", batas)
-  st.olah = "1"
-  pcall(simpanSetelan, st)
-  catatLog(string.format("Kalibrasi berhasil: bising %.1f dB, suara bicara %.1f dB, batas pengunci %.1f dB", bising, suara, batas))
-  local catatan = ""
-  if suara - bising < 10 then
-    catatan = " Selisihnya kecil, jadi hasilnya kurang tegas. Sebaiknya HP didekatkan ke sumber suara."
+  if selisih < 10 then
+    bicara(string.format("Selisih suara dan bising %.0f dB, hasilnya kurang tegas.", selisih))
+    nanti(4000, function()
+      pilih("Hasil kurang tegas", { "Ulangi dengan HP lebih dekat", "Simpan saja" }, function(i)
+        if i == 1 then
+          bicara("Diam 3 detik setelah bunyi, lalu bicara 7 detik.")
+          nanti(4000, function() mulaiRekam(muatSetelan(), "kal") end)
+        else
+          berhasil()
+        end
+      end)
+    end)
+    return
   end
-  bicara(string.format("Kalibrasi berhasil. Bising %.0f dB, suara bicara %.0f dB. Pengunci disetel ke %.0f dB dan sudah disimpan.", bising, suara, batas) .. catatan)
-  nanti(9000, function() bukaPengaturan() end)
+  berhasil()
+end
+
+-- Daftar tempat kalibrasi: kalibrasi ulang, ganti nama, hapus
+local function bukaTempat()
+  local daftar = bacaTempat()
+  if #daftar == 0 then
+    bicara("Belum ada tempat tersimpan. Tekan Kalibrasi pengunci di tempat Abang merekam.")
+    nanti(5000, function() bukaPengaturan() end)
+    return
+  end
+  local lat, lon = lokasiSekarang()
+  local iDekat = lat and cariTempat(daftar, lat, lon) or nil
+  local label = {}
+  for i, t in ipairs(daftar) do
+    label[i] = t.nama .. ", " .. (t.db == "otomatis" and "pengunci otomatis" or ("batas " .. t.db .. " dB")) ..
+      (i == iDekat and ", Abang sedang di sini" or "") .. (t.lat and "" or ", tanpa lokasi")
+  end
+  pilih("Tempat kalibrasi", label, function(i)
+    local t = daftar[i]
+    pilih(t.nama, { "Pakai tempat ini sekarang", "Ganti nama", "Hapus tempat ini", "Kembali" }, function(j)
+      if j == 1 then
+        local st = muatSetelan()
+        if t.db == "otomatis" then st.kunci = "otomatis" else st.kunci = "kalibrasi"; st.kunciDb = t.db end
+        st.kunciTempat = t.nama
+        pcall(simpanSetelan, st)
+        bicara("Memakai " .. t.nama .. ".")
+        nanti(2500, function() bukaPengaturan() end)
+      elseif j == 2 then
+        local ids = {}
+        local d = LuaDialog(CTX)
+        d.View = loadlayout({ LinearLayout, orientation = "vertical", layout_width = "fill", padding = "12dp",
+          { EditText, id = "et", text = t.nama, layout_width = "fill", singleLine = true },
+          { Button, id = "bOk", text = "Simpan nama", layout_width = "fill" },
+        }, ids)
+        d.setTitle("Ganti nama tempat")
+        ids.bOk.onClick = function()
+          d.hide()
+          local nama = tostring(ids.et.getText()):gsub("[|\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")
+          if nama ~= "" then t.nama = nama; pcall(simpanTempat, daftar) end
+          bukaTempat()
+        end
+        d.show()
+      elseif j == 3 then
+        table.remove(daftar, i)
+        pcall(simpanTempat, daftar)
+        bicara("Tempat dihapus.")
+        nanti(1500, bukaTempat)
+      else
+        bukaTempat()
+      end
+    end)
+  end)
 end
 
 berhentiSimpan = function(alasan)
@@ -1802,7 +2070,7 @@ end
 -- =====================================================
 -- TAMPILAN
 -- =====================================================
-local function pilih(judul, daftar, saatDipilih)
+pilih = function(judul, daftar, saatDipilih)
   local ids = {}
   local d = LuaDialog(CTX)
   d.View = loadlayout({ GridView, id = "daftar", numColumns = 1, layout_width = "fill", layout_height = "fill" }, ids)
@@ -2281,7 +2549,7 @@ bukaPengaturan = function()
   local function segarkan()
     for _, p in ipairs(PILIHAN) do
       local lbl = labelDari(p, s[p.kunci], s)
-      if p.kunci == "kunci" and s.kunci == "kalibrasi" then lbl = lbl .. ", batas " .. tostring(s.kunciDb) .. " dB" end
+      if p.kunci == "kunci" and s.kunci == "kalibrasi" and s.kunciTempat ~= "" then lbl = lbl .. ", terakhir " .. tostring(s.kunciTempat) end
       ids["p_" .. p.kunci].setText(p.judul .. ": " .. lbl .. ". Ketuk untuk mengganti")
     end
     for _, k in ipairs(daftarCentang) do
@@ -2396,9 +2664,16 @@ bukaPengaturan = function()
     ambilCentang()
     pcall(simpanSetelan, s)
     d.hide()
-    bicara("Kalibrasi. Letakkan HP di posisi yang akan dipakai. Setelah bunyi, diam 3 detik, lalu bicara biasa selama 7 detik.")
     local salinan = salin(s)
+    salinan.olah = "1"
+    if not izinLokasi() then catatLog("Kalibrasi tanpa izin lokasi") end
+    bicara("Kalibrasi. Letakkan HP di posisi yang akan dipakai. Setelah bunyi, diam 3 detik, lalu bicara biasa selama 7 detik.")
     nanti(8000, function() mulaiRekam(salinan, "kal") end)
+  end
+  ids.bTempat.onClick = function()
+    d.hide()
+    local ok, err = pcall(bukaTempat)
+    if not ok then gagal("Daftar tempat gagal dibuka", err) end
   end
 
   ids.bPeriksaHP.onClick = function()
