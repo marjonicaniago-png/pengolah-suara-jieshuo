@@ -24,10 +24,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Kompilasi Java
+      - name: Kompilasi Java (nama paket unik per nomor, supaya Jieshuo tidak tertukar)
         run: |
-          mkdir -p out/classes
-          javac --release 8 -encoding UTF-8 -d out/classes $(find src -name '*.java')
+          RUN=${{ github.run_number }}
+          mkdir -p out/classes out/src
+          cp -r src/. out/src/
+          find out/src -name '*.java' -exec sed -i "s/^package bangjoni\.suara;/package bangjoni.suara.b$RUN;/" {} +
+          grep -h "^package" $(find out/src -name '*.java') | sort -u
+          javac --release 8 -encoding UTF-8 -d out/classes $(find out/src -name '*.java')
 
       - name: Ubah menjadi pengolah.dex
         run: |

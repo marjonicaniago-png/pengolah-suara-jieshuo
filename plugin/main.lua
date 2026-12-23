@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.2
+-- Perekam Suara Jieshuo versi 3.2.1
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.2"
+local VERSI = "3.2.1"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -45,7 +45,7 @@ local FILE_LOG = FOLDER_DATA .. "/log.txt"
 local FILE_CADANGAN = FOLDER_DATA .. "/cadangan.aac"
 local FILE_TES = FOLDER_DATA .. "/tes_sebelum.wav"
 local FILE_TES_OLAH = FOLDER_DATA .. "/tes_sesudah.wav"
-local NOMOR_PENGOLAH_MIN = 4
+local NOMOR_PENGOLAH_MIN = 5
 local FILE_MANUAL_DEX = FOLDER_DATA .. "/pengolah.dex"
 local FILE_CEK = FOLDER_DATA .. "/pustaka_cek.txt"
 local URL_RILIS = "https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/terbaru/"
@@ -444,12 +444,18 @@ local function buatPengolah(s, ch, pakaiMonitor)
     siap, baru = perbaruiPustaka(true)
     if not siap then return nil, "Pengolah suara belum terunduh, periksa internet" end
   end
-  if not REK.pustaka then
+  -- Setiap nomor pengolah punya nama paket sendiri (bangjoni.suara.bNOMOR),
+  -- supaya Jieshuo tidak tertukar dengan pengolah lama yang masih diingatnya.
+  local nomorSekarang = tonumber(((bacaTeks(File(folderPustaka(), "versi.txt").getAbsolutePath()) or ""):match("%d+")) or "") or 0
+  if not REK.pustaka or REK.pustakaNomor ~= nomorSekarang then
     local fDex = File(folderPustaka(), "pengolah.dex")
     fDex.setReadOnly()
     local loader = DexClassLoader(fDex.getAbsolutePath(),
       service.getCodeCacheDir().getAbsolutePath(), nil, service.getClassLoader())
-    REK.pustaka = loader.loadClass("bangjoni.suara.Pengolah")
+    local okK, kelas = pcall(function() return loader.loadClass("bangjoni.suara.b" .. nomorSekarang .. ".Pengolah") end)
+    if not okK then kelas = loader.loadClass("bangjoni.suara.Pengolah") end
+    REK.pustaka = kelas
+    REK.pustakaNomor = nomorSekarang
   end
   local p = REK.pustaka.newInstance()
   local function atur(k, v) p.atur(k, (tonumber(v) or 0) + 0.0) end
@@ -1047,7 +1053,7 @@ local function siapkan(R, s, modeTes)
       R.olah = p
       R.infoOlah = info
     else
-      R.infoOlah = "Merekam tanpa pengolah suara. " .. pesanSingkat(ok and info or p)
+      R.infoOlah = "Merekam tanpa pengolah suara, rinciannya ada di log"
       catatLog("Pengolah suara tidak dipakai: " .. tostring(ok and info or p))
     end
   end
@@ -1248,11 +1254,14 @@ mulaiRekam = function(s, modeTes)
     teks = teks .. ". " .. R.infoEfek
     REK.sudahInfoEfek = true
   end
-  -- Ucapan dan bunyi tanda selesai dulu, baru suara mulai disimpan
+  -- Ucapan dan bunyi tanda selesai dulu, baru suara mulai disimpan.
+  -- Ucapan ditunda sebentar supaya tidak terpotong suara Jieshuo sendiri.
   local lamaUcap = math.max(1500, #teks * 70)
-  R.buangSampaiMs = System.currentTimeMillis() + lamaUcap + 500
-  bicara(teks)
-  nanti(lamaUcap, function()
+  R.buangSampaiMs = System.currentTimeMillis() + 350 + lamaUcap + 500
+  nanti(350, function()
+    if REK.R == R and R.hidup then bicara(teks) end
+  end)
+  nanti(350 + lamaUcap, function()
     if REK.R == R and R.hidup and s.suara == "1" then
       pcall(function() service.playSoundGestureBegin() end)
       getar()
@@ -1475,7 +1484,7 @@ local function selesaiKalibrasi(R)
     nanti(4000, function() bukaPengaturan() end)
     return
   end
-  if suara - bising < 10 then
+  if suara - bising < 6 then
     local t = string.format("Kalibrasi belum berhasil. Suara bicara hanya %.0f dB di atas bising. Dekatkan HP, atau ulangi di tempat yang lebih tenang.", suara - bising)
     catatLog(string.format("Kalibrasi gagal: bising %.1f dB, suara bicara %.1f dB", bising, suara))
     bicara(t)
@@ -1489,7 +1498,11 @@ local function selesaiKalibrasi(R)
   st.olah = "1"
   pcall(simpanSetelan, st)
   catatLog(string.format("Kalibrasi berhasil: bising %.1f dB, suara bicara %.1f dB, batas pengunci %.1f dB", bising, suara, batas))
-  bicara(string.format("Kalibrasi berhasil. Bising %.0f dB, suara bicara %.0f dB. Pengunci disetel ke %.0f dB dan sudah disimpan.", bising, suara, batas))
+  local catatan = ""
+  if suara - bising < 10 then
+    catatan = " Selisihnya kecil, jadi hasilnya kurang tegas. Sebaiknya HP didekatkan ke sumber suara."
+  end
+  bicara(string.format("Kalibrasi berhasil. Bising %.0f dB, suara bicara %.0f dB. Pengunci disetel ke %.0f dB dan sudah disimpan.", bising, suara, batas) .. catatan)
   nanti(9000, function() bukaPengaturan() end)
 end
 
