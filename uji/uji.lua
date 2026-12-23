@@ -153,6 +153,19 @@ pilihItem(dialogTampil(), 2)
 M.majukan(12000)
 periksa(isiLog():find("Selesai rekaman nomor 2", 1, true), "Berhenti dan simpan berhasil")
 
+-- ===== Skenario 5c: tawaran merapikan muncul, lalu rekaman dibersihkan =====
+local dRapi = dialogTampil()
+periksa(dRapi and dRapi._judul and dRapi._judul:find("Rapikan rekaman ini"), "Tawaran merapikan muncul setelah rekaman tersimpan")
+pilihItem(dRapi, 1) -- Ya, rapikan sekarang
+M.majukan(10000)
+local adaBersih = false
+for k in pairs(M.fs) do if k:find(" bersih%.m4a$") then adaBersih = true end end
+periksa(adaBersih, "Hasil rapi bersih.m4a dibuat")
+periksa((M.pembersihDibuat or 0) >= 1, "Mesin pembersih dalam dipakai")
+local adaUcapRapi = false
+for _, u in ipairs(M.ucapanTTS) do if u.teks:find("Selesai dirapikan", 1, true) then adaUcapRapi = true end end
+periksa(adaUcapRapi, "Pemberitahuan selesai dirapikan diucapkan")
+
 -- ===== Skenario 6: jalankan dua kali cepat, periksa HP, laporan =====
 jalankanPlugin()
 M.majukan(500)

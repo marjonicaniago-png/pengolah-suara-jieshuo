@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.4";
+    public static final String VERSI = "3.6";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -337,6 +337,16 @@ public class Pengolah {
         bebanNs += System.nanoTime() - mulaiNs;
     }
 
+    /** Membuat pembersih dalam (penghilang bising offline) untuk hasil rapi. */
+    public PembersihDalam buatPembersih(int srp, int bising) {
+        double a, l;
+        if (bising <= 0) { a = 1.1; l = 0.28; }
+        else if (bising == 1) { a = 1.3; l = 0.20; }
+        else if (bising == 2) { a = 1.6; l = 0.12; }
+        else { a = 2.0; l = 0.07; }
+        return new PembersihDalam(srp, a, l);
+    }
+
     /** Mengubah data stereo menjadi mono di tempat. Mengembalikan jumlah byte baru. */
     public int jadikanMono(byte[] d, int n) {
         int frames = n / 4;
@@ -645,6 +655,133 @@ public class Pengolah {
             for (int i = N - H; i < N; i++) ola[i] = 0;
             for (int i = 0; i < N; i++) ola[i] += re[i] * win[i];
             System.arraycopy(ola, 0, outBuf, 0, H);
+            System.arraycopy(inBuf, H, inBuf, 0, N - H);
+            frame++;
+        }
+    }
+
+    // =====================================================
+    // Pembersih dalam: penghilang bising OFFLINE untuk hasil rapi.
+    // Dipakai setelah rekaman selesai. Karena melihat seluruh berkas,
+    // ia belajar bising lewat statistik minimum (mengikuti lalu lintas
+    // yang naik-turun) dan memakai SNR arah-keputusan (Wiener) supaya
+    // bersih tanpa bunyi berdenting. Masukan & keluaran PCM 16 bit mono.
+    // =====================================================
+    public static final class PembersihDalam {
+        static final int N = 1024, H = 512, B = N / 2 + 1;
+        static final int U = 22, V = 20; // jendela minimum = 440 bingkai (~4,7 detik di 48k, mencakup jeda antar kalimat)
+        final double[] win = new double[N];
+        final double[] inBuf = new double[N], ola = new double[N];
+        final double[] re = new double[N], im = new double[N];
+        final double[] ps = new double[B], noise = new double[B];
+        final double[] gPrev = new double[B], gammaPrev = new double[B], gTmp = new double[B];
+        final double[][] sub = new double[B][U];
+        final double[] subMin = new double[B];
+        final FFT fft = new FFT(N);
+        final double alpha, lantai, bias = 1.3;
+        int pos = 0, vCount = 0, uPos = 0;
+        long frame = 0;
+        short[] outQ = new short[N * 4];
+        int qHead = 0, qTail = 0;
+
+        PembersihDalam(int sr, double alpha, double lantai) {
+            this.alpha = alpha;
+            this.lantai = lantai;
+            for (int i = 0; i < N; i++) win[i] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * i / N)));
+            for (int k = 0; k < B; k++) {
+                gPrev[k] = 1; gammaPrev[k] = 1; noise[k] = 1e-6; subMin[k] = 1e30;
+                for (int u = 0; u < U; u++) sub[k][u] = 1e30;
+            }
+        }
+
+        /** Masukkan PCM 16 bit mono (n byte). */
+        public void masuk(byte[] d, int n) {
+            int frames = n / 2;
+            for (int f = 0; f < frames; f++) {
+                double x = (short) ((d[2 * f] & 0xFF) | (d[2 * f + 1] << 8)) / 32768.0;
+                inBuf[N - H + pos] = x;
+                pos++;
+                if (pos == H) { bingkai(); pos = 0; }
+            }
+        }
+
+        /** Dipanggil setelah semua masukan selesai, untuk mengeluarkan ekor. */
+        public void tutup() {
+            for (int t = 0; t < N; t++) {
+                inBuf[N - H + pos] = 0;
+                pos++;
+                if (pos == H) { bingkai(); pos = 0; }
+            }
+        }
+
+        /** Jumlah byte hasil yang siap diambil. */
+        public int tersedia() { return (qTail - qHead) * 2; }
+
+        /** Ambil hasil PCM 16 bit mono ke 'out', kembalikan jumlah byte. */
+        public int ambil(byte[] out, int maxOut) {
+            int avail = qTail - qHead;
+            int want = Math.min(avail, maxOut / 2);
+            int o = 0;
+            for (int i = 0; i < want; i++) {
+                short v = outQ[qHead++];
+                out[o++] = (byte) v;
+                out[o++] = (byte) (v >> 8);
+            }
+            if (qHead == qTail) { qHead = 0; qTail = 0; }
+            return o;
+        }
+
+        private void pushOut(double v) {
+            if (Double.isNaN(v) || Double.isInfinite(v)) v = 0;
+            int s = (int) Math.round(v * 32767.0);
+            if (s > 32767) s = 32767;
+            if (s < -32768) s = -32768;
+            if (qTail >= outQ.length) {
+                if (qHead > 0) { System.arraycopy(outQ, qHead, outQ, 0, qTail - qHead); qTail -= qHead; qHead = 0; }
+                if (qTail >= outQ.length) { short[] n2 = new short[outQ.length * 2]; System.arraycopy(outQ, 0, n2, 0, qTail); outQ = n2; }
+            }
+            outQ[qTail++] = (short) s;
+        }
+
+        private void bingkai() {
+            for (int i = 0; i < N; i++) { re[i] = inBuf[i] * win[i]; im[i] = 0; }
+            fft.ubah(re, im, false);
+            for (int k = 0; k < B; k++) {
+                double P = re[k] * re[k] + im[k] * im[k];
+                ps[k] = frame == 0 ? P : 0.8 * ps[k] + 0.2 * P;
+                if (ps[k] < subMin[k]) subMin[k] = ps[k];
+                double mn = subMin[k];
+                for (int u = 0; u < U; u++) if (sub[k][u] < mn) mn = sub[k][u];
+                noise[k] = bias * mn + 1e-12;
+                double nv = alpha * noise[k] + 1e-20;
+                double gamma = P / nv;
+                double xi = 0.98 * (gPrev[k] * gPrev[k] * gammaPrev[k]) + 0.02 * Math.max(gamma - 1, 0);
+                if (xi < 1e-6) xi = 1e-6;
+                double G = xi / (1 + xi);
+                if (G < lantai) G = lantai;
+                gTmp[k] = G;
+                gammaPrev[k] = gamma;
+                gPrev[k] = G;
+            }
+            vCount++;
+            if (vCount >= V) {
+                vCount = 0;
+                for (int k = 0; k < B; k++) { sub[k][uPos] = subMin[k]; subMin[k] = 1e30; }
+                uPos++;
+                if (uPos >= U) uPos = 0;
+            }
+            for (int k = 0; k < B; k++) {
+                double a = gTmp[k > 0 ? k - 1 : k], b = gTmp[k], c = gTmp[k < B - 1 ? k + 1 : k];
+                double g = (a + 2 * b + c) / 4;
+                re[k] *= g;
+                im[k] *= g;
+                if (k > 0 && k < N / 2) { re[N - k] *= g; im[N - k] *= g; }
+            }
+            fft.ubah(re, im, true);
+            System.arraycopy(ola, H, ola, 0, N - H);
+            for (int i = N - H; i < N; i++) ola[i] = 0;
+            for (int i = 0; i < N; i++) ola[i] += re[i] * win[i];
+            for (int i = 0; i < H; i++) pushOut(ola[i]);
             System.arraycopy(inBuf, H, inBuf, 0, N - H);
             frame++;
         }

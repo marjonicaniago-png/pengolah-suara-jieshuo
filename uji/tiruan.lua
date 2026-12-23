@@ -111,7 +111,7 @@ local function lingkungan()
   end
 
   -- ---------------- array byte & ByteBuffer ----------------
-  E.byte = setmetatable({}, { __index = function(_, n) return { n = n, _byte = true } end })
+  E.byte = setmetatable({}, { __index = function(_, n) return { n = n, length = n, _byte = true } end })
   local function buatBB(arr)
     local bb = {}
     bb.order = function() return bb end
@@ -269,7 +269,48 @@ local function lingkungan()
     end,
   }
   E.MediaFormat = { createAudioFormat = function() return { setInteger = function() end } end,
-    KEY_BIT_RATE = "b", KEY_MAX_INPUT_SIZE = "m", KEY_AAC_PROFILE = "p" }
+    KEY_BIT_RATE = "b", KEY_MAX_INPUT_SIZE = "m", KEY_AAC_PROFILE = "p",
+    KEY_MIME = "mime", KEY_CHANNEL_COUNT = "ch", KEY_SAMPLE_RATE = "sr" }
+  -- MediaExtractor + decoder tiruan untuk uji pembersih dalam
+  E.MediaExtractor = setmetatable({}, { __call = function()
+    local i = 0
+    local paket = 20
+    return {
+      setDataSource = function() end,
+      getTrackCount = function() return 1 end,
+      getTrackFormat = function()
+        return {
+          getString = function() return "audio/mp4a-latm" end,
+          containsKey = function() return true end,
+          getInteger = function(k) if k == "ch" then return 1 elseif k == "sr" then return 48000 end return 0 end,
+          getLong = function() return 2000000 end,
+        }
+      end,
+      selectTrack = function() end,
+      readSampleData = function() i = i + 1; if i > paket then return -1 end return 4096 end,
+      getSampleTime = function() return i * 1000 end,
+      advance = function() end,
+      release = function() end,
+    }
+  end })
+  E.MediaCodec.createDecoderByType = function()
+    local inEnd, eosOut, siapProduksi = false, false, 0
+    local c = {}
+    c.configure = function() end; c.start = function() end; c.stop = function() end; c.release = function() end
+    c.dequeueInputBuffer = function() return 0 end
+    c.getInputBuffer = function() return {} end
+    c.queueInputBuffer = function(idx, off, n, pts, flags)
+      if flags == 4 then inEnd = true else siapProduksi = siapProduksi + 1 end
+    end
+    c.dequeueOutputBuffer = function(info)
+      if siapProduksi > 0 then siapProduksi = siapProduksi - 1; info.size = 4096; info.offset = 0; info.flags = 0; return 0 end
+      if inEnd and not eosOut then eosOut = true; info.size = 0; info.flags = 4; return 0 end
+      return -1
+    end
+    c.getOutputBuffer = function() return { position = function() end, get = function() end } end
+    c.releaseOutputBuffer = function() end
+    return c
+  end
   E.MediaMuxer = setmetatable({ OutputFormat = { MUXER_OUTPUT_OGG = 4, MUXER_OUTPUT_MPEG_4 = 0 } },
     { __call = function(_, path)
       M.fs[path] = ""
@@ -341,6 +382,16 @@ local function lingkungan()
         p.rmsDb = function() return -50 end
         p.bandDb = function(buf, n, sr, ch, lo, hi)
           return ({ [20] = -45, [80] = -30, [1500] = -50, [160] = -20, [2000] = -40 })[lo] or -50
+        end
+        p.buatPembersih = function(sr, bising)
+          local pend = 0
+          M.pembersihDibuat = (M.pembersihDibuat or 0) + 1
+          return {
+            masuk = function(d, n) pend = pend + n end,
+            ambil = function(out, max) local g = math.min(pend, max); pend = pend - g; return g end,
+            tersedia = function() return pend end,
+            tutup = function() end,
+          }
         end
         return p
       end }
