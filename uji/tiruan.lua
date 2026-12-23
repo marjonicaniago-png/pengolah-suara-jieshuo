@@ -290,7 +290,9 @@ local function lingkungan()
   E.URL = function(u)
     return { openConnection = function()
       local isi = "x"
-      if u:find("versi_plugin") then isi = M.versiPluginJauh or "3.2.2"
+      if u:find("panduan.txt") then
+        local f = io.open("plugin/panduan.txt"); isi = f:read("a"); f:close()
+      elseif u:find("versi_plugin") then isi = M.versiPluginJauh or "3.2.3"
       elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "6"
       elseif u:find("pengolah.dex") then isi = string.rep("D", 15000) end
       local habis = false

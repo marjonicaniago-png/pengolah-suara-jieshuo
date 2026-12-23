@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.2.2
+-- Perekam Suara Jieshuo versi 3.2.3
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.2.2"
+local VERSI = "3.2.3"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -54,6 +54,8 @@ local URL_VERSI = URL_RILIS .. "versi.txt"
 local URL_REPO = "https://raw.githubusercontent.com/marjonicaniago-png/pengolah-suara-jieshuo/main/plugin/"
 local URL_PLUGIN = URL_REPO .. "main.lua"
 local URL_VERSI_PLUGIN = URL_REPO .. "versi_plugin.txt"
+local URL_PANDUAN = URL_REPO .. "panduan.txt"
+local FILE_PANDUAN = FOLDER_DATA .. "/panduan.txt"
 local FILE_CEK_PLUGIN = FOLDER_DATA .. "/plugin_cek.txt"
 local FILE_NOMOR = FOLDER_DATA .. "/nomor_rekaman.txt"
 local FILE_LAPORAN = FOLDER_DATA .. "/laporan.txt"
@@ -280,6 +282,7 @@ for _, p in ipairs(PILIHAN) do PILIH[p.kunci] = p end
 
 -- Susunan layar pengaturan
 local TAMPILAN = {
+  { "tombol", "bPanduan", "Panduan penggunaan" },
   { "judul", "Bagian perekaman" },
   { "pilih", "format" }, { "pilih", "kualitas" }, { "pilih", "mik" }, { "pilih", "saluran" }, { "pilih", "batas" },
   { "centang", "ns", "Penghilang bising bawaan HP" },
@@ -399,7 +402,7 @@ local function cariSuara(t, mesin, nama)
 end
 
 -- Mengucapkan teks dengan pengaturan s. Mengembalikan true kalau diucapkan oleh mesin TTS.
-local function bicaraDengan(s, teks)
+local function bicaraDengan(s, teks, antre)
   if s.ttsMesin == "jieshuo" then return false end
   local t, siap = ambilTTS(s.ttsMesin)
   if not siap then return false end
@@ -420,7 +423,7 @@ local function bicaraDengan(s, teks)
   local b = Bundle()
   b.putFloat("volume", (tonumber(s.ttsVolume) or 1) + 0.0)
   REK.nomorUcap = (REK.nomorUcap or 0) + 1
-  local hasil = t.speak(teks, 0, b, "perekam" .. REK.nomorUcap)
+  local hasil = t.speak(teks, antre and 1 or 0, b, "perekam" .. REK.nomorUcap)
   if bulat(hasil) ~= 0 then return false end
   REK.ttsTerakhir = t
   return true
@@ -2106,9 +2109,142 @@ local function cekPembaruanPlugin(paksa)
   end
 end
 
+-- =====================================================
+-- PANDUAN PENGGUNAAN
+-- =====================================================
+local function unduhPanduan()
+  local tmp = FOLDER_DATA .. "/panduan.tmp"
+  unduhKe(URL_PANDUAN, tmp, 10000)
+  local isi = bacaTeks(tmp)
+  if not isi or not isi:find("## ", 1, true) then
+    hapus(tmp)
+    error("isi panduan tidak sah")
+  end
+  hapus(FILE_PANDUAN)
+  File(tmp).renameTo(File(FILE_PANDUAN))
+  return isi
+end
+
+local function ambilPanduan()
+  local isi = bacaTeks(FILE_PANDUAN)
+  if isi and isi:find("## ", 1, true) then return isi end
+  local ok, hasil = pcall(unduhPanduan)
+  if ok then return hasil end
+  catatLog("Panduan gagal diunduh: " .. tostring(hasil))
+  return nil
+end
+
+local function pecahPanduan(isi)
+  local bagian = {}
+  local kini = nil
+  for baris in (isi .. "\n"):gmatch("([^\n]*)\n") do
+    local judul = baris:match("^## (.+)$")
+    if judul then
+      kini = { judul = judul, baris = {} }
+      bagian[#bagian + 1] = kini
+    elseif kini then
+      kini.baris[#kini.baris + 1] = baris
+    end
+  end
+  for _, b in ipairs(bagian) do
+    b.isi = (table.concat(b.baris, "\n"):gsub("^%s+", ""):gsub("%s+$", ""))
+  end
+  return bagian
+end
+
+-- Membacakan teks panjang dengan suara pemberitahuan, dipotong per paragraf
+local function bacakanPanjang(teks)
+  local s = setelanSuara()
+  local potongan, kini = {}, ""
+  for par in (teks .. "\n"):gmatch("([^\n]*)\n") do
+    if par ~= "" then
+      if #kini + #par > 3000 then
+        potongan[#potongan + 1] = kini
+        kini = par
+      else
+        kini = (kini == "") and par or (kini .. "\n" .. par)
+      end
+    end
+  end
+  if kini ~= "" then potongan[#potongan + 1] = kini end
+  for i, ptg in ipairs(potongan) do
+    local ok, hasil = pcall(bicaraDengan, s, ptg, i > 1)
+    if not (ok and hasil) then
+      pcall(function() service.asyncSpeak(teks) end)
+      return
+    end
+  end
+end
+
+local function hentikanBacaan()
+  pcall(function()
+    local s = setelanSuara()
+    if s.ttsMesin ~= "jieshuo" then
+      local t = ambilTTS(s.ttsMesin)
+      t.stop()
+    end
+  end)
+end
+
+local bukaPanduan
+
+local function tampilBagian(bagian, i)
+  local b = bagian[i]
+  local ids = {}
+  local d = LuaDialog(CTX)
+  local isi = { LinearLayout, orientation = "vertical", layout_width = "fill", padding = "12dp",
+    { TextView, layout_width = "fill", text = b.isi },
+    { Button, id = "bBacakan", text = "Bacakan bagian ini dengan suara pemberitahuan", layout_width = "fill", allCaps = false },
+    { Button, id = "bDiam", text = "Berhenti membacakan", layout_width = "fill", allCaps = false },
+  }
+  if i < #bagian then
+    table.insert(isi, { Button, id = "bLanjut", text = "Bagian berikutnya: " .. bagian[i + 1].judul, layout_width = "fill", allCaps = false })
+  end
+  table.insert(isi, { Button, id = "bDaftar", text = "Kembali ke daftar panduan", layout_width = "fill", allCaps = false })
+  table.insert(isi, { Button, id = "bTutup", text = "Tutup panduan", layout_width = "fill", allCaps = false })
+  d.View = loadlayout({ ScrollView, layout_width = "fill", layout_height = "fill", isi }, ids)
+  d.setTitle("Panduan " .. i .. " dari " .. #bagian .. ": " .. b.judul)
+  ids.bBacakan.onClick = function() bacakanPanjang(b.judul .. ".\n" .. b.isi) end
+  ids.bDiam.onClick = function() hentikanBacaan() end
+  if ids.bLanjut then
+    ids.bLanjut.onClick = function()
+      hentikanBacaan()
+      d.hide()
+      tampilBagian(bagian, i + 1)
+    end
+  end
+  ids.bDaftar.onClick = function()
+    hentikanBacaan()
+    d.hide()
+    bukaPanduan()
+  end
+  ids.bTutup.onClick = function()
+    hentikanBacaan()
+    d.hide()
+  end
+  d.show()
+end
+
+bukaPanduan = function()
+  local isi = ambilPanduan()
+  if not isi then
+    pcall(function() service.asyncSpeak("Panduan belum terunduh. Nyalakan internet sebentar, lalu coba lagi.") end)
+    return
+  end
+  local bagian = pecahPanduan(isi)
+  local judul = {}
+  for i, b in ipairs(bagian) do judul[i] = i .. ". " .. b.judul end
+  pilih("Panduan penggunaan, " .. #bagian .. " bagian", judul, function(i) tampilBagian(bagian, i) end)
+end
+
 REK.cekHarian = function(paksa)
   pcall(perbaruiPustaka, false)
   cekPembaruanPlugin(paksa)
+  if paksa or not File(FILE_PANDUAN).exists()
+    or System.currentTimeMillis() - (tonumber(((bacaTeks(FILE_CEK_PLUGIN) or ""):match("%d+")) or "") or 0) < 60000 then
+    local ok, err = pcall(unduhPanduan)
+    if not ok then catatLog("Panduan gagal diperbarui: " .. tostring(err)) end
+  end
 end
 
 bukaPengaturan = function()
@@ -2236,6 +2372,8 @@ bukaPengaturan = function()
     end)
   end
 
+  ids.bPanduan.onClick = function() bukaPanduan() end
+
   ids.bTesSuara.onClick = function()
     ambilCentang()
     local contoh = "Ini contoh suara pemberitahuan Perekam Suara Jieshuo."
@@ -2302,6 +2440,7 @@ bukaPengaturan = function()
     nanti(800, function()
       pcall(perbaruiPustaka, true)
       cekPembaruanPlugin(true)
+      pcall(unduhPanduan)
     end)
   end
 
@@ -2460,8 +2599,10 @@ local function utama()
 
   local s, ada = muatSetelan()
   if not ada then
-    bicara("Selamat datang. Silakan atur perekam dulu.")
-    bukaPengaturan()
+    pilih("Selamat datang di Perekam Suara Jieshuo", { "Buka panduan penggunaan dulu", "Langsung ke pengaturan" }, function(i)
+      bukaPengaturan()
+      if i == 1 then bukaPanduan() end
+    end)
     return
   end
   mulaiRekam(s, false)

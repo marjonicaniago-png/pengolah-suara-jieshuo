@@ -53,11 +53,31 @@ local function adaUcapanJieshuo(pola)
   return false
 end
 
--- ===== Skenario 1: pertama kali, pengaturan terbuka =====
+-- ===== Skenario 1: pertama kali, tawaran panduan, lalu pengaturan dan panduan =====
 jalankanPlugin()
 M.majukan(1500)
+local dSambut = dialogTampil()
+periksa(dSambut and dSambut._judul:find("^Selamat datang"), "Pertama kali dijalankan, muncul tawaran membuka panduan")
+pilihItem(dSambut, 1)
+local dDaftar = dialogTampil()
+periksa(dDaftar and dDaftar._judul:find("^Panduan penggunaan, 14 bagian"), "Daftar panduan tampil dengan 14 bagian")
+pilihItem(dDaftar, 3)
+local dBag = dialogTampil()
+periksa(dBag and dBag._judul == "Panduan 3 dari 14: Cara pakai dasar", "Bagian panduan terbuka: " .. tostring(dBag and dBag._judul))
+local nUcapP = #M.ucapanTTS
+klik(dBag, "bBacakan")
+local uP = M.ucapanTTS[nUcapP + 1]
+periksa(uP and uP.teks:find("^Cara pakai dasar"), "Bagian panduan dibacakan dengan suara pemberitahuan")
+klik(dBag, "bLanjut")
+local dBag4 = dialogTampil()
+periksa(dBag4 and dBag4._judul:find("Menu kontrol saat merekam"), "Tombol Bagian berikutnya membuka bagian 4")
+klik(dBag4, "bDaftar")
+periksa(dialogTampil() and dialogTampil()._judul:find("^Panduan penggunaan"), "Kembali ke daftar panduan")
+dialogTampil().hide()
+periksa(M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/panduan.txt"] ~= nil, "Panduan tersimpan di HP untuk dibaca tanpa internet")
 local dp = dialogTampil()
-periksa(dp and dp._judul == "Pengaturan Perekam Suara", "Pertama kali dijalankan, pengaturan terbuka")
+periksa(dp and dp._judul == "Pengaturan Perekam Suara", "Pengaturan terbuka di belakang panduan")
+periksa(dp._ids.bPanduan ~= nil, "Tombol Panduan penggunaan ada di pengaturan")
 periksa((M.ttsDibuat or 0) >= 1, "Mesin Google TTS disiapkan lebih awal")
 
 -- ===== Skenario 2: pilih mesin, suara, kecepatan, tes suara =====
