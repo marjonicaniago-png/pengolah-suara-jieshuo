@@ -18,7 +18,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.1";
+    public static final String VERSI = "3.2";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -34,6 +34,8 @@ public class Pengolah {
     private boolean fade = true;
     private int kunci = 0;       // pengunci suara dekat: 0 mati, 1 jauh, 2 sedang, 3 dekat
     private boolean duaMik = false; // mode dua mikrofon (percobaan, butuh stereo)
+    private boolean monitor = false; // dengar langsung lewat earphone
+    private double kunciDbManual = Double.NaN; // batas pengunci hasil kalibrasi
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fBass, fTreble, fDesis;
@@ -54,6 +56,9 @@ public class Pengolah {
     private int gHold = 0, gHoldFrame;
     // Statistik untuk laporan
     private long bebanNs = 0, frameTotal = 0, frameTutup = 0;
+    private short[] monRing;
+    private int monLen = 0;
+    private long monTulis = 0, monBaca = 0;
 
     public String versi() {
         return VERSI;
@@ -73,6 +78,8 @@ public class Pengolah {
         else if ("fade".equals(kunci)) fade = nilai != 0;
         else if ("kunci".equals(kunci)) this.kunci = (int) nilai;
         else if ("duamik".equals(kunci)) duaMik = nilai != 0;
+        else if ("monitor".equals(kunci)) monitor = nilai != 0;
+        else if ("kunciDb".equals(kunci)) kunciDbManual = nilai;
     }
 
     public void siapkan() {
@@ -116,6 +123,7 @@ public class Pengolah {
         dm = (duaMik && ch == 2) ? new DuaMik() : null;
         if (kunci > 0) {
             double db = kunci == 1 ? -50 : (kunci == 2 ? -42 : -34);
+            if (!Double.isNaN(kunciDbManual)) db = kunciDbManual;
             gThr = Math.pow(10, db / 10.0);
             gLantai = Math.pow(10, -25 / 20.0);
             gAtt = 1 - Math.exp(-1.0 / (0.020 * sr));
@@ -130,6 +138,10 @@ public class Pengolah {
         bebanNs = 0;
         frameTotal = 0;
         frameTutup = 0;
+        monLen = monitor ? sr : 0;
+        monRing = monitor ? new short[monLen * ch] : null;
+        monTulis = 0;
+        monBaca = 0;
         gainKiri = 1;
         gainKanan = 1;
         if (ch == 2) {
@@ -174,7 +186,9 @@ public class Pengolah {
                 y[0] = m;
                 y[1] = m;
             }
-            for (int c = 0; c < ch; c++) {
+            // Mode dua mikrofon: kedua saluran sudah sama, cukup olah satu
+            int chP = dm != null ? 1 : ch;
+            for (int c = 0; c < chP; c++) {
                 double x = y[c];
                 if (fBass != null) x = fBass[c].proses(x);
                 if (fTreble != null) x = fTreble[c].proses(x);
@@ -194,6 +208,7 @@ public class Pengolah {
                 }
                 y[c] = x;
             }
+            if (chP < ch) y[1] = y[0];
 
             // Pengunci suara dekat: suara pelan (jauh) diredam
             if (kunci > 0) {
@@ -247,6 +262,12 @@ public class Pengolah {
 
             for (int c = 0; c < ch; c++) {
                 double v = y[c] * limGain * fm;
+                if (monRing != null) {
+                    int sv = (int) Math.round(v * 32767.0);
+                    if (sv > 32767) sv = 32767;
+                    if (sv < -32768) sv = -32768;
+                    monRing[(int) (monTulis % monLen) * ch + c] = (short) sv;
+                }
                 if (tunda != null) {
                     int t = tundaPos * ch + c;
                     double lama = tunda[t];
@@ -259,10 +280,52 @@ public class Pengolah {
                 tundaPos++;
                 if (tundaPos >= tundaLen) tundaPos = 0;
             }
+            if (monRing != null) monTulis++;
             idx += 2 * ch;
         }
         frameTotal += frames;
         bebanNs += System.nanoTime() - mulaiNs;
+    }
+
+    /** Mengubah data stereo menjadi mono di tempat. Mengembalikan jumlah byte baru. */
+    public int jadikanMono(byte[] d, int n) {
+        int frames = n / 4;
+        for (int f = 0; f < frames; f++) {
+            int a = (short) ((d[4 * f] & 0xFF) | (d[4 * f + 1] << 8));
+            int b = (short) ((d[4 * f + 2] & 0xFF) | (d[4 * f + 3] << 8));
+            int m = (a + b) / 2;
+            d[2 * f] = (byte) m;
+            d[2 * f + 1] = (byte) (m >> 8);
+        }
+        return frames * 2;
+    }
+
+    /** Mengambil suara hasil olahan untuk dengar langsung (tanpa tunda fade). */
+    public int ambilMonitor(byte[] keluar, int max) {
+        if (monRing == null) return 0;
+        long ada = monTulis - monBaca;
+        if (ada > monLen) {
+            monBaca = monTulis - monLen / 4;
+            ada = monTulis - monBaca;
+        }
+        int jumlah = (int) Math.min(ada, max / (2 * ch));
+        int o = 0;
+        for (int i = 0; i < jumlah; i++) {
+            int pos = (int) (monBaca % monLen) * ch;
+            for (int c = 0; c < ch; c++) {
+                short v = monRing[pos + c];
+                keluar[o] = (byte) v;
+                keluar[o + 1] = (byte) (v >> 8);
+                o += 2;
+            }
+            monBaca++;
+        }
+        return o;
+    }
+
+    /** Membuang suara dengar langsung yang menumpuk (misalnya setelah jeda). */
+    public void kosongkanMonitor() {
+        monBaca = monTulis;
     }
 
     // ---------------- Alat ukur untuk laporan ----------------

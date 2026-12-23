@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.1.1
+-- Perekam Suara Jieshuo versi 3.2
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.1.1"
+local VERSI = "3.2"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -45,6 +45,7 @@ local FILE_LOG = FOLDER_DATA .. "/log.txt"
 local FILE_CADANGAN = FOLDER_DATA .. "/cadangan.aac"
 local FILE_TES = FOLDER_DATA .. "/tes_sebelum.wav"
 local FILE_TES_OLAH = FOLDER_DATA .. "/tes_sesudah.wav"
+local NOMOR_PENGOLAH_MIN = 4
 local FILE_MANUAL_DEX = FOLDER_DATA .. "/pengolah.dex"
 local FILE_CEK = FOLDER_DATA .. "/pustaka_cek.txt"
 local URL_RILIS = "https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/terbaru/"
@@ -171,7 +172,9 @@ end
 
 local function formatUkuran(b)
   local s
-  if b >= MB then
+  if b >= 1024 * MB then
+    s = string.format("%.1f", b / (1024 * MB)) .. " GB"
+  elseif b >= MB then
     s = string.format("%.1f", b / MB) .. " MB"
   else
     s = string.format("%.0f", b / 1024) .. " KB"
@@ -195,12 +198,12 @@ local AWAL = {
   -- Pengolah suara (awal = gaya Kajian di masjid)
   olah = "1", gaya = "kajian", bising = "sedang", dengung = "ringan", bass = "-2",
   treble = "0", desis = "ringan", imbang = "0", ratakan = "1", penguat = "0", fade = "1",
-  kunci = "mati", duamik = "0", perbarui = "1",
+  kunci = "mati", duamik = "0", perbarui = "1", kunciDb = "-42", dengar = "mati",
 }
 local URUTAN = { "format", "kualitas", "mik", "saluran", "batas", "ns", "agc", "aec",
   "peringatan", "telepon", "bagikan", "suara", "bacakan", "pengingat", "nama",
   "olah", "gaya", "bising", "dengung", "bass", "treble", "desis", "imbang", "ratakan", "penguat", "fade",
-  "kunci", "duamik", "perbarui" }
+  "kunci", "duamik", "perbarui", "kunciDb", "dengar" }
 
 -- Gaya suara siap pakai
 local GAYA = {
@@ -219,8 +222,9 @@ local PILIHAN = {
     label = { "M4A, paling umum", "Opus, kecil dan jernih", "WAV, tanpa kompres, paling jernih" } },
   { kunci = "kualitas", judul = "Kualitas", nilai = { "hemat", "normal", "tinggi" },
     label = { "Hemat", "Normal", "Tinggi" } },
-  { kunci = "mik", judul = "Mikrofon", nilai = { "otomatis", "bawah", "atas" },
-    label = { "Otomatis, pakai mikrofon kabel atau USB jika tersambung", "Mikrofon bawah", "Mikrofon atas" } },
+  { kunci = "mik", judul = "Mikrofon", nilai = { "otomatis", "bawah", "atas", "mentah" },
+    label = { "Otomatis, pakai mikrofon kabel atau USB jika tersambung", "Mikrofon bawah", "Mikrofon atas",
+      "Mentah, tanpa olahan HP, paling alami" } },
   { kunci = "saluran", judul = "Saluran", nilai = { "mono", "stereo" },
     label = { "Mono", "Stereo" } },
   { kunci = "batas", judul = "Berhenti otomatis", nilai = { "0", "30", "60", "120", "180" },
@@ -244,8 +248,11 @@ local PILIHAN = {
     label = { "Kiri lebih keras 6", "Kiri lebih keras 3", "Tengah", "Kanan lebih keras 3", "Kanan lebih keras 6" } },
   { kunci = "penguat", judul = "Penguat suara digital", nilai = { "0", "3", "6", "9", "12" },
     label = { "0, mati", "Plus 3", "Plus 6", "Plus 9", "Plus 12" } },
-  { kunci = "kunci", judul = "Pengunci suara dekat", nilai = { "mati", "jauh", "sedang", "dekat" },
-    label = { "Mati", "Jauh, sekitar 2 sampai 3 meter", "Sedang, sekitar 1 meter", "Dekat, sekitar 30 senti" } },
+  { kunci = "kunci", judul = "Pengunci suara dekat", nilai = { "mati", "jauh", "sedang", "dekat", "kalibrasi" },
+    label = { "Mati", "Jauh, sekitar 2 sampai 3 meter", "Sedang, sekitar 1 meter", "Dekat, sekitar 30 senti",
+      "Hasil kalibrasi" } },
+  { kunci = "dengar", judul = "Dengar langsung lewat earphone", nilai = { "mati", "pelan", "sedang", "keras" },
+    label = { "Mati", "Pelan", "Sedang", "Keras" } },
 }
 local PILIH = {}
 for _, p in ipairs(PILIHAN) do PILIH[p.kunci] = p end
@@ -264,7 +271,9 @@ local TAMPILAN = {
   { "centang", "ratakan", "Penyamaan volume, supaya suara tidak pecah" },
   { "centang", "fade", "Fade masuk dan keluar" },
   { "pilih", "kunci" },
-  { "centang", "duamik", "Mode dua mikrofon, percobaan, otomatis stereo" },
+  { "tombol", "bKalibrasi", "Kalibrasi pengunci suara dekat, 10 detik" },
+  { "centang", "duamik", "Mode dua mikrofon, percobaan, hasil disimpan mono" },
+  { "pilih", "dengar" },
   { "judul", "Bagian kemudahan" },
   { "centang", "peringatan", "Peringatan suara terlalu pelan atau keras" },
   { "centang", "telepon", "Jeda otomatis saat ada telepon" },
@@ -425,12 +434,12 @@ local function perbaruiPustaka(paksa)
 end
 
 -- Membuat pengolah suara untuk satu rekaman. Mengembalikan objek, atau nil dan alasannya.
-local function buatPengolah(s, ch)
+local function buatPengolah(s, ch, pakaiMonitor)
   local fAda = File(folderPustaka(), "pengolah.dex")
   local baru = false
   local nomorLokal = tonumber(((bacaTeks(File(folderPustaka(), "versi.txt").getAbsolutePath()) or ""):match("%d+")) or "") or 0
   -- Versi 3.1 butuh pengolah nomor 3 ke atas (pengunci suara dekat dan dua mikrofon)
-  if not (fAda.exists() and fAda.length() > 0) or nomorLokal < 3 then
+  if not (fAda.exists() and fAda.length() > 0) or nomorLokal < NOMOR_PENGOLAH_MIN then
     local siap
     siap, baru = perbaruiPustaka(true)
     if not siap then return nil, "Pengolah suara belum terunduh, periksa internet" end
@@ -455,7 +464,9 @@ local function buatPengolah(s, ch)
   atur("ratakan", s.ratakan == "1" and 1 or 0)
   atur("penguat", s.penguat)
   atur("fade", s.fade == "1" and 1 or 0)
-  atur("kunci", TINGKAT[({ mati = "mati", jauh = "ringan", sedang = "sedang", dekat = "kuat" })[s.kunci] or "mati"] or 0)
+  atur("kunci", TINGKAT[({ mati = "mati", jauh = "ringan", sedang = "sedang", dekat = "kuat", kalibrasi = "sedang" })[s.kunci] or "mati"] or 0)
+  if s.kunci == "kalibrasi" then atur("kunciDb", s.kunciDb) end
+  atur("monitor", pakaiMonitor and 1 or 0)
   atur("duamik", (s.duamik == "1" and ch == 2) and 1 or 0)
   p.siapkan()
   return p, baru and "Pengolah suara diperbarui" or nil
@@ -524,6 +535,57 @@ end
 -- =====================================================
 -- MESIN PEREKAM
 -- =====================================================
+local function jenisEarphone(am)
+  local hasil = nil
+  pcall(function()
+    for _, d in ipairs(luajava.astable(am.getDevices(AudioManager.GET_DEVICES_OUTPUTS))) do
+      local t = bulat(d.getType())
+      if t == 3 or t == 4 or t == 22 or t == 11 then hasil = "kabel" end
+      if (t == 8 or t == 26) and not hasil then hasil = "Bluetooth" end
+    end
+  end)
+  return hasil
+end
+
+local VOLUME_DENGAR = { pelan = 0.35, sedang = 0.65, keras = 1.0 }
+
+local function aturDengar(R, now)
+  if not R.dengarVol then return end
+  local jenis = jenisEarphone(R.am)
+  if jenis and not R.dengarAktif then
+    local ok, err = pcall(function()
+      if not R.track then
+        local cfg = R.chIn == 2 and AudioFormat.CHANNEL_OUT_STEREO or AudioFormat.CHANNEL_OUT_MONO
+        local minB = AudioTrack.getMinBufferSize(R.sr, cfg, AudioFormat.ENCODING_PCM_16BIT)
+        local besar = math.max(minB * 2, R.sr * R.chIn * 2 // 8)
+        R.track = AudioTrack(AudioManager.STREAM_MUSIC, R.sr, cfg, AudioFormat.ENCODING_PCM_16BIT, besar, AudioTrack.MODE_STREAM)
+        R.track.setVolume(R.dengarVol)
+        R.trackBesar = besar
+      end
+      R.track.flush()
+      R.track.play()
+    end)
+    if ok then
+      R.dengarAktif = true
+      if R.olah then pcall(function() R.olah.kosongkanMonitor() end) end
+      local jeda = bulat(R.trackBesar * 1000 / (R.sr * R.chIn * 2)) + 60 + (jenis == "Bluetooth" and 200 or 0)
+      catatLog("Dengar langsung aktif lewat earphone " .. jenis .. ", perkiraan jeda " .. jeda .. " milidetik")
+    else
+      R.dengarVol = nil
+      catatLog("Dengar langsung gagal: " .. tostring(err))
+    end
+  elseif not jenis and R.dengarAktif then
+    R.dengarAktif = false
+    pcall(function() R.track.pause() end)
+    pcall(function() R.track.flush() end)
+    catatLog("Earphone terputus, dengar langsung berhenti. Rekaman tetap berjalan.")
+  end
+end
+
+local function kirimDengar(R, data, n)
+  if not R.dengarAktif or n <= 0 then return end
+  pcall(function() R.track.write(data, 0, n, AudioTrack.WRITE_NON_BLOCKING) end)
+end
 local function tulisData(R, n)
   if R.raf then
     R.raf.write(R.buf, 0, n)
@@ -619,7 +681,7 @@ local function nilaiDetik(R)
     R.menitKe = R.menitKe + 1
     local puncakDb = 20 * math.log(m.puncak / 32768 + 1e-9, 10)
     local wall = (now - R.mulaiMs) / 1000
-    local tersendat = wall - R.dibaca / R.bpd
+    local tersendat = wall - R.dibaca / R.bpdIn
     local t = string.format("Menit %d: suara rata-rata %.0f dB, puncak %.0f dB, pecah %d kali, hening %d%%, dijeda %d detik, tersendat %.1f detik",
       R.menitKe, m.jumDb / m.detik, puncakDb, m.klip, bulat(m.hening * 100 / m.detik), m.jeda, math.max(0, tersendat))
     if R.olah then
@@ -651,7 +713,7 @@ local function analisa(R, n)
   R.puncak = puncak
   R.klip = klip
   R.jendela = R.jendela + n
-  if R.jendela >= R.bpd then
+  if R.jendela >= R.bpdIn then
     nilaiDetik(R)
     R.jendela = 0
     R.puncak = 0
@@ -692,8 +754,39 @@ local function periksaBerkala(R)
     end)
   end
 
-  -- Tes bandingkan 7 detik
-  if R.tes and detik >= 7 then berhentiSimpan() return end
+  -- Tes bandingkan 7 detik, kalibrasi 10 detik
+  if R.tes and R.ditulis / R.bpdIn >= (R.kal and 10 or 7) then berhentiSimpan() return end
+
+  -- Dengar langsung, mikrofon dibungkam, dan suhu HP (tiap 3 detik)
+  if not R.tes and now >= (R.cek3Ms or 0) then
+    R.cek3Ms = now + 3000
+    aturDengar(R, now)
+    pcall(function()
+      local daftar = R.am.getActiveRecordingConfigurations()
+      for i = 0, daftar.size() - 1 do
+        local c = daftar.get(i)
+        if c.getClientAudioSessionId() == R.sid then
+          local diam = c.isClientSilenced()
+          if diam and not R.dibungkam then
+            R.dibungkam = true
+            catatLog("PERINGATAN: mikrofon dibungkam oleh aplikasi lain")
+            bicara("Peringatan, mikrofon dibungkam oleh aplikasi lain.")
+          elseif not diam and R.dibungkam then
+            R.dibungkam = false
+            catatLog("Mikrofon kembali normal, tidak dibungkam lagi")
+          end
+        end
+      end
+    end)
+    pcall(function()
+      local suhu = bulat(R.pm.getCurrentThermalStatus())
+      if R.suhu ~= nil and suhu ~= R.suhu then
+        local nama = { [0] = "normal", "hangat ringan", "hangat", "panas", "sangat panas", "darurat", "mati" }
+        catatLog("Suhu HP berubah: " .. tostring(nama[suhu] or suhu))
+      end
+      R.suhu = suhu
+    end)
+  end
 
   -- Berhenti otomatis
   local batas = tonumber(R.s.batas) or 0
@@ -758,18 +851,28 @@ local function detak(R)
         if R.olah then
           System.arraycopy(R.buf, 0, R.buf2, 0, n)
           R.olah.proses(R.buf2, n)
-          R.rafOlah.write(R.buf2, 0, n)
-          R.ditulisOlah = R.ditulisOlah + n
+          local m = n
+          if R.mono then m = bulat(R.olah.jadikanMono(R.buf2, n)) end
+          R.rafOlah.write(R.buf2, 0, m)
+          R.ditulisOlah = R.ditulisOlah + m
         end
       elseif not (R.jeda or R.jedaTelepon or buang) then
         if R.olah then
           local okOlah, errOlah = pcall(function() R.olah.proses(R.buf, n) end)
-          if not okOlah then
+          if okOlah then
+            if R.dengarAktif then
+              local m = bulat(R.olah.ambilMonitor(R.bufMon, 16384))
+              kirimDengar(R, R.bufMon, m)
+            end
+          else
             R.olah = nil
             catatLog("Pengolah suara bermasalah: " .. tostring(errOlah))
             bicara("Pengolah suara bermasalah. Rekaman dilanjutkan tanpa pengolah.")
           end
+        else
+          kirimDengar(R, R.buf, n)
         end
+        if R.mono then n = bulat(R.olahMono.jadikanMono(R.buf, n)) end
         R.tunda = n
       end
     end
@@ -794,14 +897,20 @@ local function jalankanDetak(R)
       pcall(berhentiSimpan, "kesalahan")
       return
     end
-    if R.hidup then REK.handler.postDelayed(R.runnable, 40) end
+    if R.hidup then REK.handler.postDelayed(R.runnable, R.interval or 40) end
   end }
-  REK.handler.postDelayed(R.runnable, 40)
+  REK.handler.postDelayed(R.runnable, R.interval or 40)
 end
 
 local function hentikanMesin(R)
   R.hidup = false
   R.berhentiMs = System.currentTimeMillis()
+  if R.track then
+    pcall(function() R.track.stop() end)
+    pcall(function() R.track.release() end)
+    R.track = nil
+    R.dengarAktif = false
+  end
   pcall(function() R.rec.stop() end)
   pcall(function() R.rec.release() end)
   for _, e in ipairs(R.efek or {}) do
@@ -824,6 +933,7 @@ local function hentikanMesin(R)
         for _ = 1, 2000 do
           local m = bulat(R.olah.ambilSisa(R.buf, CHUNK))
           if m <= 0 then break end
+          if R.mono then m = bulat(R.olahMono.jadikanMono(R.buf, m)) end
           tulisPenuh(m)
         end
       end
@@ -836,6 +946,7 @@ local function hentikanMesin(R)
         for _ = 1, 2000 do
           local m = bulat(R.olah.ambilSisa(R.buf2, CHUNK))
           if m <= 0 then break end
+          if R.mono then m = bulat(R.olah.jadikanMono(R.buf2, m)) end
           R.rafOlah.write(R.buf2, 0, m)
           R.ditulisOlah = R.ditulisOlah + m
         end
@@ -875,7 +986,7 @@ local function hentikanMesin(R)
   if R.raf then
     pcall(function()
       R.raf.seek(0)
-      R.raf.write(headerWav(R.ditulis, R.sr, R.ch))
+      R.raf.write(headerWav(R.ditulis, R.sr, R.chRaf or R.ch))
       R.raf.close()
     end)
   end
@@ -930,8 +1041,8 @@ local function siapkan(R, s, modeTes)
   end
 
   -- Pengolah suara (disiapkan sebelum mikrofon dibuka)
-  if s.olah == "1" then
-    local ok, p, info = pcall(buatPengolah, s, R.ch)
+  if s.olah == "1" and not R.kal then
+    local ok, p, info = pcall(buatPengolah, s, R.chIn, R.dengarVol ~= nil)
     if ok and p then
       R.olah = p
       R.infoOlah = info
@@ -941,13 +1052,38 @@ local function siapkan(R, s, modeTes)
     end
   end
 
+  -- Versi pengolah 3.2 ke atas: mode dua mikrofon disimpan mono, dan dengar langsung
+  if R.olah then
+    local okV, vv = pcall(function() return tostring(R.olah.versi()) end)
+    local baru = okV and (tonumber(vv) or 0) >= 3.2
+    if not baru then R.dengarVol = nil end
+    if baru and s.duamik == "1" and R.chIn == 2 then
+      R.mono = true
+      R.olahMono = R.olah
+      R.ch = 1
+      R.bpd = R.sr * 2
+    end
+  end
+  R.chRaf = modeTes and R.chIn or R.ch
+
   -- Mikrofon
   local sumber = MediaRecorder.AudioSource.MIC
   if s.mik == "atas" then sumber = MediaRecorder.AudioSource.CAMCORDER end
-  local chCfg = (R.ch == 2) and AudioFormat.CHANNEL_IN_STEREO or AudioFormat.CHANNEL_IN_MONO
+  if s.mik == "mentah" then
+    local okM, dukung = pcall(function()
+      return tostring(service.getSystemService(Context.AUDIO_SERVICE).getProperty("android.media.property.SUPPORT_AUDIO_SOURCE_UNPROCESSED"))
+    end)
+    if okM and dukung == "true" then
+      sumber = MediaRecorder.AudioSource.UNPROCESSED
+      R.mikMentah = true
+    else
+      R.infoMentah = "Mikrofon mentah tidak didukung HP ini, memakai mikrofon biasa"
+    end
+  end
+  local chCfg = (R.chIn == 2) and AudioFormat.CHANNEL_IN_STEREO or AudioFormat.CHANNEL_IN_MONO
   local minBuf = AudioRecord.getMinBufferSize(R.sr, chCfg, AudioFormat.ENCODING_PCM_16BIT)
   if minBuf <= 0 then error("Pengaturan mikrofon ini tidak didukung HP") end
-  local besar = math.max(minBuf * 4, R.bpd * 2)
+  local besar = math.max(minBuf * 4, R.bpdIn * 2)
   R.rec = AudioRecord(sumber, R.sr, chCfg, AudioFormat.ENCODING_PCM_16BIT, besar)
   if R.rec.getState() ~= AudioRecord.STATE_INITIALIZED then
     error("Mikrofon tidak bisa dibuka. Mungkin sedang dipakai aplikasi lain, atau izin mikrofon belum diberikan")
@@ -977,6 +1113,7 @@ local function siapkan(R, s, modeTes)
 
   -- Efek suara bawaan HP
   local sid = R.rec.getAudioSessionId()
+  R.sid = sid
   R.efek = {}
   local tidakAda = {}
   local function pasang(kelas, aktif, nama)
@@ -1009,7 +1146,7 @@ local function siapkan(R, s, modeTes)
     hapus(R.path)
     R.raf = RandomAccessFile(R.path, "rw")
     R.raf.setLength(0)
-    R.raf.write(headerWav(0, R.sr, R.ch))
+    R.raf.write(headerWav(0, R.sr, R.chRaf))
     if modeTes and R.olah then
       hapus(FILE_TES_OLAH)
       R.rafOlah = RandomAccessFile(FILE_TES_OLAH, "rw")
@@ -1043,6 +1180,7 @@ local function siapkan(R, s, modeTes)
 
   R.buf = byte[CHUNK]
   R.buf2 = byte[CHUNK]
+  R.bufMon = byte[16384]
   R.bb = ByteBuffer.wrap(R.buf).order(ByteOrder.LITTLE_ENDIAN)
   R.am = service.getSystemService(Context.AUDIO_SERVICE)
 
@@ -1064,7 +1202,10 @@ mulaiRekam = function(s, modeTes)
   if not REK.handler then REK.handler = Handler(Looper.getMainLooper()) end
   local ch = (s.saluran == "stereo" or s.duamik == "1") and 2 or 1
   local R = {
-    s = s, tes = modeTes, sr = SAMPLE_RATE, ch = ch, bpd = SAMPLE_RATE * ch * 2,
+    s = s, tes = modeTes and true or false, kal = (modeTes == "kal"),
+    sr = SAMPLE_RATE, ch = ch, bpd = SAMPLE_RATE * ch * 2, chIn = ch, bpdIn = SAMPLE_RATE * ch * 2,
+    dengarVol = (not modeTes) and VOLUME_DENGAR[s.dengar] or nil,
+    interval = ((not modeTes) and VOLUME_DENGAR[s.dengar]) and 20 or 40,
     format = modeTes and "wav" or s.format, ditulis = 0, ditulisOlah = 0, tanda = {},
     jeda = false, jedaTelepon = false, hidup = true,
     jendela = 0, puncak = 0, klip = 0, detikNol = 0, detikPelan = 0,
@@ -1091,13 +1232,18 @@ mulaiRekam = function(s, modeTes)
     R.buangSampaiMs = System.currentTimeMillis() + 600
     if s.suara == "1" then pcall(function() service.playSoundGestureBegin() end) end
     getar()
-    catatLog("Mulai tes bandingkan")
+    catatLog(R.kal and "Mulai kalibrasi pengunci suara dekat" or "Mulai tes bandingkan")
     return
   end
   local teks = "Mulai merekam"
   if R.mikLuar then teks = teks .. ", memakai mikrofon eksternal" end
   if R.infoOpus then teks = teks .. ". " .. R.infoOpus end
   if R.infoOlah then teks = teks .. ". " .. R.infoOlah end
+  if R.infoMentah then teks = teks .. ". " .. R.infoMentah end
+  if R.dengarVol then
+    local j = jenisEarphone(R.am)
+    teks = teks .. (j and (", dengar langsung lewat earphone " .. j) or ". Dengar langsung menunggu earphone")
+  end
   if R.infoEfek and (modeTes or not REK.sudahInfoEfek) then
     teks = teks .. ". " .. R.infoEfek
     REK.sudahInfoEfek = true
@@ -1122,13 +1268,15 @@ mulaiRekam = function(s, modeTes)
     local okN, nm = pcall(function() return e.getClass().getSimpleName() end)
     table.insert(efekAktif, okN and tostring(nm) or "efek")
   end
-  catatLog(string.format("Mulai rekaman nomor %d: format %s, kualitas %s, %s, mikrofon %s%s, efek bawaan aktif: %s",
-    nomor, R.format, s.kualitas, ch == 2 and "stereo" or "mono", s.mik, R.mikLuar and " (eksternal terpakai)" or "",
+  catatLog(string.format("Mulai rekaman nomor %d: format %s, kualitas %s, rekam %s, simpan %s, mikrofon %s%s%s, dengar langsung %s, efek bawaan aktif: %s",
+    nomor, R.format, s.kualitas, R.chIn == 2 and "stereo" or "mono", R.ch == 2 and "stereo" or "mono", s.mik,
+    R.mikLuar and " (eksternal terpakai)" or "", R.mikMentah and " (mentah)" or "", s.dengar,
     #efekAktif > 0 and table.concat(efekAktif, ", ") or "tidak ada"))
   if s.olah == "1" then
     if R.olah then
-      catatLog(string.format("Pengolah suara aktif: gaya %s, bising %s, dengung %s, bass %s, treble %s, desis %s, kunci %s, dua mikrofon %s, ratakan %s, penguat %s",
-        s.gaya, s.bising, s.dengung, s.bass, s.treble, s.desis, s.kunci, s.duamik, s.ratakan, s.penguat))
+      catatLog(string.format("Pengolah suara aktif: gaya %s, bising %s, dengung %s, bass %s, treble %s, desis %s, kunci %s%s, dua mikrofon %s, ratakan %s, penguat %s",
+        s.gaya, s.bising, s.dengung, s.bass, s.treble, s.desis, s.kunci,
+        s.kunci == "kalibrasi" and (" (" .. s.kunciDb .. " dB)") or "", s.duamik, s.ratakan, s.penguat))
     end
   else
     catatLog("Pengolah suara dimatikan di pengaturan")
@@ -1169,7 +1317,7 @@ local function selesaiAkhir(R)
   bicara(teks .. ".")
   pcall(function()
     local wall = ((R.berhentiMs or System.currentTimeMillis()) - R.mulaiMs) / 1000
-    local tersendat = math.max(0, wall - R.dibaca / R.bpd)
+    local tersendat = math.max(0, wall - R.dibaca / R.bpdIn)
     local t = string.format("Selesai rekaman nomor %s: alasan %s, durasi %s, ukuran %s, tersendat %.1f detik, %d tanda",
       tostring(R.nomor), R.alasan or "manual", formatDurasi(R.ditulis / R.bpd), formatUkuran(f.length()), tersendat, #R.tanda)
     if R.olah then
@@ -1240,11 +1388,11 @@ local function putarFile(path, pengantar, lalu)
 end
 
 -- Mengukur tingkat bising terendah di file WAV tes (melewati 1 detik pertama)
-local function ukurLantai(path, R)
-  local blok = (SAMPLE_RATE // 4) * 2 * R.ch
+local function ukurLantai(path, R, ch)
+  local blok = (SAMPLE_RATE // 4) * 2 * ch
   local raf = RandomAccessFile(path, "r")
   local buf = byte[blok]
-  raf.seek(44 + SAMPLE_RATE * 2 * R.ch)
+  raf.seek(44 + SAMPLE_RATE * 2 * ch)
   local minDb = nil
   while true do
     local n = raf.read(buf, 0, blok)
@@ -1260,8 +1408,8 @@ local function putarTes(R)
   local hasilUkur = nil
   if R.rafOlah and R.olah then
     pcall(function()
-      local a = ukurLantai(FILE_TES, R)
-      local b = ukurLantai(FILE_TES_OLAH, R)
+      local a = ukurLantai(FILE_TES, R, R.chRaf)
+      local b = ukurLantai(FILE_TES_OLAH, R, R.ch)
       if a and b then
         hasilUkur = string.format("Bising sebelum diolah %.0f dB, sesudah %.0f dB, berkurang %.0f dB.", a, b, a - b)
         catatLog("Tes bandingkan: " .. hasilUkur)
@@ -1283,12 +1431,75 @@ local function putarTes(R)
   end
 end
 
+local function selesaiKalibrasi(R)
+  local ok, lv = pcall(function()
+    local blok = (SAMPLE_RATE // 10) * 2 * R.chRaf
+    local raf = RandomAccessFile(FILE_TES, "r")
+    raf.seek(44)
+    local buf = byte[blok]
+    local bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
+    local hasil = {}
+    while true do
+      local n = raf.read(buf, 0, blok)
+      if n < blok then break end
+      local jk, js = 0, 0
+      for i = 0, n - 2, 16 do
+        local v = bb.getShort(i)
+        jk = jk + v * v
+        js = js + 1
+      end
+      hasil[#hasil + 1] = 10 * math.log(jk / js / 1073741824 + 1e-12, 10)
+    end
+    raf.close()
+    return hasil
+  end)
+  hapus(FILE_TES)
+  local function persentil(t, p)
+    local c = {}
+    for i, v in ipairs(t) do c[i] = v end
+    table.sort(c)
+    if #c == 0 then return nil end
+    return c[math.max(1, math.ceil(#c * p))]
+  end
+  local diam, ucap = {}, {}
+  if ok then
+    for i, v in ipairs(lv) do
+      local t = (i - 1) / 10
+      if t >= 0.5 and t < 2.8 then diam[#diam + 1] = v end
+      if t >= 3.5 then ucap[#ucap + 1] = v end
+    end
+  end
+  local bising, suara = persentil(diam, 0.5), persentil(ucap, 0.8)
+  if not bising or not suara then
+    gagal("Kalibrasi gagal", ok and "data suara kurang" or lv)
+    nanti(4000, function() bukaPengaturan() end)
+    return
+  end
+  if suara - bising < 10 then
+    local t = string.format("Kalibrasi belum berhasil. Suara bicara hanya %.0f dB di atas bising. Dekatkan HP, atau ulangi di tempat yang lebih tenang.", suara - bising)
+    catatLog(string.format("Kalibrasi gagal: bising %.1f dB, suara bicara %.1f dB", bising, suara))
+    bicara(t)
+    nanti(9000, function() bukaPengaturan() end)
+    return
+  end
+  local batas = bising + 0.45 * (suara - bising)
+  local st = muatSetelan()
+  st.kunci = "kalibrasi"
+  st.kunciDb = string.format("%.1f", batas)
+  st.olah = "1"
+  pcall(simpanSetelan, st)
+  catatLog(string.format("Kalibrasi berhasil: bising %.1f dB, suara bicara %.1f dB, batas pengunci %.1f dB", bising, suara, batas))
+  bicara(string.format("Kalibrasi berhasil. Bising %.0f dB, suara bicara %.0f dB. Pengunci disetel ke %.0f dB dan sudah disimpan.", bising, suara, batas))
+  nanti(9000, function() bukaPengaturan() end)
+end
+
 berhentiSimpan = function(alasan)
   local R = REK.R
   if not R or not R.hidup then return end
   R.alasan = alasan or "manual"
   hentikanMesin(R)
   REK.R = nil
+  if R.kal then selesaiKalibrasi(R) return end
   if R.tes then putarTes(R) return end
 
   hapus(FILE_STATUS)
@@ -1455,8 +1666,9 @@ local function ujiStereo(sumber)
   if l2 + r2 < 10 * jum then return "sunyi total, mikrofon mungkin diblokir" end
   local kembar = sama * 100 / jum
   local selisih = 10 * math.log((l2 + 1) / (r2 + 1), 10)
-  return string.format("kiri dan kanan sama persis %.0f%%, selisih %.1f dB, artinya %s", kembar, selisih,
-    kembar > 90 and "stereo palsu (satu mikrofon)" or "dua mikrofon nyata")
+  local tingkat = 10 * math.log((l2 + r2) / (2 * jum) / 1073741824 + 1e-12, 10)
+  return string.format("kiri dan kanan sama persis %.0f%%, selisih %.1f dB, tingkat suara ruangan %.0f dB, artinya %s",
+    kembar, selisih, tingkat, kembar > 90 and "stereo palsu (satu mikrofon)" or "dua mikrofon nyata")
 end
 
 local function cekKemampuan()
@@ -1488,6 +1700,20 @@ local function cekKemampuan()
     local izin = service.checkSelfPermission("android.permission.RECORD_AUDIO")
     t("Izin mikrofon untuk Jieshuo: " .. (izin == 0 and "diberikan" or "TIDAK diberikan"))
   end)
+  pcall(function()
+    local am = service.getSystemService(Context.AUDIO_SERVICE)
+    local mentah = tostring(am.getProperty("android.media.property.SUPPORT_AUDIO_SOURCE_UNPROCESSED"))
+    t("Mikrofon mentah (tanpa olahan HP): " .. (mentah == "true" and "didukung" or "tidak didukung"))
+    t("Laju sampel bawaan HP: " .. tostring(am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)) .. " Hz")
+    local j = jenisEarphone(am)
+    t("Earphone tersambung sekarang: " .. (j or "tidak ada"))
+  end)
+  pcall(function()
+    local pm = service.getSystemService(Context.POWER_SERVICE)
+    local nama = { [0] = "normal", "hangat ringan", "hangat", "panas", "sangat panas", "darurat", "mati" }
+    local suhu = bulat(pm.getCurrentThermalStatus())
+    t("Suhu HP: " .. tostring(nama[suhu] or suhu))
+  end)
   for _, e in ipairs({ { NoiseSuppressor, "Penghilang bising bawaan" },
     { AutomaticGainControl, "Penguat suara bawaan" }, { AcousticEchoCanceler, "Peredam gema bawaan" } }) do
     local ok, ada = pcall(function() return e[1].isAvailable() end)
@@ -1517,6 +1743,30 @@ local function cekKemampuan()
   t("Uji stereo mikrofon bawah: " .. tostring(h1))
   local ok2, h2 = pcall(ujiStereo, MediaRecorder.AudioSource.CAMCORDER)
   t("Uji stereo mikrofon atas: " .. tostring(h2))
+  -- Uji kecepatan pengolah dengan semua fitur menyala
+  local okK, hK = pcall(function()
+    local uji = salin(AWAL)
+    uji.bising, uji.dengung, uji.desis, uji.kunci, uji.duamik = "kuat", "kuat", "kuat", "sedang", "1"
+    uji.bass, uji.treble, uji.ratakan, uji.penguat = "2", "2", "1", "3"
+    local p = buatPengolah(uji, 2, true)
+    if not p then return "pengolah belum terunduh" end
+    local b = byte[4096]
+    local bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+    local acak = 12345
+    for i = 0, 4094, 2 do
+      acak = (acak * 1103515245 + 12345) % 2147483648
+      bb.putShort(i, (acak % 6000) - 3000)
+    end
+    local m = byte[16384]
+    local t0 = System.currentTimeMillis()
+    for _ = 1, 469 do
+      p.proses(b, 4096)
+      p.ambilMonitor(m, 16384)
+    end
+    local ms = System.currentTimeMillis() - t0
+    return string.format("%d milidetik untuk 10 detik suara stereo dengan semua fitur, sekitar %.0f%% tenaga", ms, ms / 100)
+  end)
+  t("Uji kecepatan pengolah: " .. tostring(hK))
   return L
 end
 
@@ -1663,7 +1913,9 @@ bukaPengaturan = function()
 
   local function segarkan()
     for _, p in ipairs(PILIHAN) do
-      ids["p_" .. p.kunci].setText(p.judul .. ": " .. labelDari(p, s[p.kunci]) .. ". Ketuk untuk mengganti")
+      local lbl = labelDari(p, s[p.kunci])
+      if p.kunci == "kunci" and s.kunci == "kalibrasi" then lbl = lbl .. ", batas " .. tostring(s.kunciDb) .. " dB" end
+      ids["p_" .. p.kunci].setText(p.judul .. ": " .. lbl .. ". Ketuk untuk mengganti")
     end
     for _, k in ipairs(daftarCentang) do
       ids["c_" .. k].setChecked(s[k] == "1")
@@ -1720,6 +1972,19 @@ bukaPengaturan = function()
         bicara("Pengolah suara belum bisa diunduh. Periksa internet.")
       end
     end)
+  end
+
+  ids.bKalibrasi.onClick = function()
+    if REK.aktif then
+      bicara("Kalibrasi hanya bisa saat tidak merekam.")
+      return
+    end
+    ambilCentang()
+    pcall(simpanSetelan, s)
+    d.hide()
+    bicara("Kalibrasi. Letakkan HP di posisi yang akan dipakai. Setelah bunyi, diam 3 detik, lalu bicara biasa selama 7 detik.")
+    local salinan = salin(s)
+    nanti(8000, function() mulaiRekam(salinan, "kal") end)
   end
 
   ids.bPeriksaHP.onClick = function()
