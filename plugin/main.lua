@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.1
+-- Perekam Suara Jieshuo versi 3.1.1
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.1"
+local VERSI = "3.1.1"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -727,9 +727,9 @@ local function periksaBerkala(R)
   end
 
   -- Pengingat kalau lupa melanjutkan jeda
-  if R.jeda and now >= R.jedaIngat then
-    R.jedaIngat = now + 600000
-    bicara("Rekaman masih dijeda.")
+  if R.jeda and not R.melanjutkan and now >= R.jedaIngat then
+    R.jedaIngat = now + 300000
+    bicara("Rekaman masih dijeda. Jalankan plugin untuk melanjutkan.")
   end
 
   -- Simpan cadangan secara berkala
@@ -740,6 +740,7 @@ local function periksaBerkala(R)
 end
 
 local function detak(R)
+  local buang = R.buangSampaiMs and System.currentTimeMillis() < R.buangSampaiMs
   for _ = 1, 16 do
     if not R.tunda then
       local n = R.rec.read(R.buf, 0, CHUNK, AudioRecord.READ_NON_BLOCKING)
@@ -748,7 +749,9 @@ local function detak(R)
       if n == 0 then break end
       R.dibaca = R.dibaca + n
       analisa(R, n)
-      if R.tes then
+      if R.tes and buang then
+        -- abaikan bunyi tanda di awal tes
+      elseif R.tes then
         -- Tes Bandingkan: simpan sebelum dan sesudah diolah
         R.raf.write(R.buf, 0, n)
         R.ditulis = R.ditulis + n
@@ -758,7 +761,7 @@ local function detak(R)
           R.rafOlah.write(R.buf2, 0, n)
           R.ditulisOlah = R.ditulisOlah + n
         end
-      elseif not (R.jeda or R.jedaTelepon) then
+      elseif not (R.jeda or R.jedaTelepon or buang) then
         if R.olah then
           local okOlah, errOlah = pcall(function() R.olah.proses(R.buf, n) end)
           if not okOlah then
@@ -798,6 +801,7 @@ end
 
 local function hentikanMesin(R)
   R.hidup = false
+  R.berhentiMs = System.currentTimeMillis()
   pcall(function() R.rec.stop() end)
   pcall(function() R.rec.release() end)
   for _, e in ipairs(R.efek or {}) do
@@ -1081,13 +1085,12 @@ mulaiRekam = function(s, modeTes)
   REK.aktif = true
   jalankanDetak(R)
 
-  if s.suara == "1" then
-    pcall(function() service.playSoundGestureBegin() end)
-    getar()
-  end
   if modeTes then
-    -- Saat tes, tidak ada suara TTS supaya pengolah bisa belajar dari bising ruangan
-    if s.suara ~= "1" then getar() end
+    -- Saat tes, tidak ada suara TTS supaya pengolah bisa belajar dari bising ruangan.
+    -- Bunyi tanda di awal tidak ikut direkam.
+    R.buangSampaiMs = System.currentTimeMillis() + 600
+    if s.suara == "1" then pcall(function() service.playSoundGestureBegin() end) end
+    getar()
     catatLog("Mulai tes bandingkan")
     return
   end
@@ -1099,7 +1102,16 @@ mulaiRekam = function(s, modeTes)
     teks = teks .. ". " .. R.infoEfek
     REK.sudahInfoEfek = true
   end
+  -- Ucapan dan bunyi tanda selesai dulu, baru suara mulai disimpan
+  local lamaUcap = math.max(1500, #teks * 70)
+  R.buangSampaiMs = System.currentTimeMillis() + lamaUcap + 500
   bicara(teks)
+  nanti(lamaUcap, function()
+    if REK.R == R and R.hidup and s.suara == "1" then
+      pcall(function() service.playSoundGestureBegin() end)
+      getar()
+    end
+  end)
 
   -- Catatan lengkap untuk laporan (tanpa nama file)
   local nomor = (tonumber(((bacaTeks(FILE_NOMOR) or ""):match("%d+")) or "") or 0) + 1
@@ -1156,7 +1168,7 @@ local function selesaiAkhir(R)
   if #R.tanda > 0 then teks = teks .. ", " .. #R.tanda .. " tanda" end
   bicara(teks .. ".")
   pcall(function()
-    local wall = (System.currentTimeMillis() - R.mulaiMs) / 1000
+    local wall = ((R.berhentiMs or System.currentTimeMillis()) - R.mulaiMs) / 1000
     local tersendat = math.max(0, wall - R.dibaca / R.bpd)
     local t = string.format("Selesai rekaman nomor %s: alasan %s, durasi %s, ukuran %s, tersendat %.1f detik, %d tanda",
       tostring(R.nomor), R.alasan or "manual", formatDurasi(R.ditulis / R.bpd), formatUkuran(f.length()), tersendat, #R.tanda)
@@ -1793,56 +1805,72 @@ bukaPengaturan = function()
   d.show()
 end
 
+local function lanjutkan(R, ucapan)
+  -- Suara pemberitahuan selesai dulu, baru rekaman dilanjutkan
+  R.melanjutkan = true
+  bicara(ucapan)
+  local tunggu = math.max(1500, #ucapan * 70)
+  nanti(tunggu, function()
+    if REK.R == R and R.hidup then
+      R.jeda = false
+      R.melanjutkan = false
+      catatLog("Rekaman dilanjutkan")
+    end
+  end)
+end
+
 local function menuKontrol()
   local R = REK.R
-  local detik = R.ditulis / R.bpd
-  local judul
-  if R.jeda or R.jedaTelepon then
-    judul = "Rekaman dijeda, " .. formatDurasi(detik)
-  else
-    judul = "Sedang merekam, " .. formatDurasi(detik)
+  local now = System.currentTimeMillis()
+  -- Langsung jeda supaya suara saat memilih menu tidak ikut terekam
+  local titik = R.ditulis / R.bpd
+  if not R.jeda then
+    R.jeda = true
+    catatLog("Dijeda otomatis karena menu dibuka, pada " .. formatJam(titik))
   end
+  R.melanjutkan = false
+  R.jedaIngat = now + 60000
+  local judul = "Rekaman dijeda di " .. formatDurasi(titik)
+  if R.jedaTelepon then judul = judul .. ", sedang ada telepon" end
   local daftar = {
+    "Lanjutkan rekaman",
     "Berhenti dan simpan",
-    R.jeda and "Lanjutkan rekaman" or "Jeda rekaman",
-    "Tandai bagian penting",
-    "Berapa lama sudah merekam",
+    "Tandai bagian penting, lalu lanjutkan",
+    "Berapa lama sudah merekam, lalu lanjutkan",
+    "Tetap dijeda, misalnya saat azan",
     "Batalkan dan hapus rekaman",
     "Pengaturan, berlaku untuk rekaman berikutnya",
   }
   pilih(judul, daftar, function(i)
     if REK.R ~= R then return end
     if i == 1 then
-      berhentiSimpan()
+      lanjutkan(R, "Dilanjutkan.")
     elseif i == 2 then
-      if R.jeda then
-        R.jeda = false
-        catatLog("Rekaman dilanjutkan oleh pengguna")
-        bicara("Rekaman dilanjutkan.")
-      else
-        R.jeda = true
-        R.jedaIngat = System.currentTimeMillis() + 600000
-        catatLog("Rekaman dijeda oleh pengguna")
-        bicara("Rekaman dijeda.")
-      end
+      berhentiSimpan()
     elseif i == 3 then
-      local d = R.ditulis / R.bpd
-      table.insert(R.tanda, d)
-      catatLog("Tanda " .. (#R.tanda) .. " pada " .. formatJam(d))
-      bicara("Tanda " .. #R.tanda .. " pada " .. formatDurasi(d))
+      table.insert(R.tanda, titik)
+      catatLog("Tanda " .. (#R.tanda) .. " pada " .. formatJam(titik))
+      lanjutkan(R, "Tanda " .. #R.tanda .. " pada " .. formatDurasi(titik) .. ". Dilanjutkan.")
     elseif i == 4 then
-      local t = "Sudah merekam " .. formatDurasi(R.ditulis / R.bpd)
-      if R.jeda or R.jedaTelepon then t = t .. ", sedang dijeda" end
+      local t = "Sudah merekam " .. formatDurasi(titik)
       if #R.tanda > 0 then t = t .. ", " .. #R.tanda .. " tanda" end
-      bicara(t)
+      lanjutkan(R, t .. ". Dilanjutkan.")
     elseif i == 5 then
-      pilih("Yakin hapus rekaman ini?", { "Tidak, lanjutkan merekam", "Ya, hapus rekaman" }, function(j)
-        if j == 2 and REK.R == R then
+      R.jedaIngat = System.currentTimeMillis() + 300000
+      catatLog("Rekaman tetap dijeda oleh pengguna")
+      bicara("Rekaman tetap dijeda. Jalankan plugin untuk melanjutkan.")
+    elseif i == 6 then
+      pilih("Yakin hapus rekaman ini?", { "Tidak, kembali ke menu", "Ya, hapus rekaman" }, function(j)
+        if REK.R ~= R then return end
+        if j == 2 then
           batalkan()
           bicara("Rekaman dibatalkan dan dihapus.")
+        else
+          menuKontrol()
         end
       end)
-    elseif i == 6 then
+    elseif i == 7 then
+      bicara("Rekaman tetap dijeda selama di pengaturan.")
       bukaPengaturan()
     end
   end)
