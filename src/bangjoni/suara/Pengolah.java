@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.3";
+    public static final String VERSI = "3.4";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -40,7 +40,8 @@ public class Pengolah {
     private double kunciDbManual = Double.NaN; // batas pengunci hasil kalibrasi
 
     // ---------------- Keadaan ----------------
-    private Biquad[] fDengung, fBass, fTreble, fDesis;
+    private Biquad[] fDengung, fDengung2, fBass, fTreble, fDesis, fJelasCut, fJelasBoost;
+    private int jelas = 0;    // kejernihan suara: 0 mati, 1 sedang, 2 kuat
     private PenghilangBising[] nr;
     private double[] dsEnvS, dsEnvF, dsGain;
     private double dsAtt, dsRel, dsMin;
@@ -73,6 +74,7 @@ public class Pengolah {
         else if ("ch".equals(kunci)) ch = (int) nilai;
         else if ("bising".equals(kunci)) bising = (int) nilai;
         else if ("dengung".equals(kunci)) dengung = (int) nilai;
+        else if ("jelas".equals(kunci)) jelas = (int) nilai;
         else if ("bass".equals(kunci)) bassDb = nilai;
         else if ("treble".equals(kunci)) trebleDb = nilai;
         else if ("desis".equals(kunci)) desis = (int) nilai;
@@ -91,14 +93,33 @@ public class Pengolah {
         if (ch < 1) ch = 1;
         if (ch > 2) ch = 2;
         fDengung = null;
+        fDengung2 = null;
+        fJelasCut = null;
+        fJelasBoost = null;
         fBass = null;
         fTreble = null;
         fDesis = null;
         nr = null;
         if (dengung > 0) {
             fDengung = new Biquad[ch];
-            double f = dengung == 1 ? 80 : 120;
+            double f = dengung == 1 ? 80 : 110;
             for (int c = 0; c < ch; c++) fDengung[c] = Biquad.highPass(sr, f, 0.707);
+            if (dengung == 2) {
+                // Pemotong gemuruh jalan lebih dalam dan curam (24 dB per oktaf)
+                fDengung2 = new Biquad[ch];
+                for (int c = 0; c < ch; c++) fDengung2[c] = Biquad.highPass(sr, 110, 0.707);
+            }
+        }
+        if (jelas > 0) {
+            // Penjernih: kurangi ngebas di 300 Hz, naikkan bagian jelas di 3 kHz
+            double cutDb = jelas == 1 ? -3 : -5;
+            double boostDb = jelas == 1 ? 4 : 6;
+            fJelasCut = new Biquad[ch];
+            fJelasBoost = new Biquad[ch];
+            for (int c = 0; c < ch; c++) {
+                fJelasCut[c] = Biquad.peaking(sr, 300, 1.0, cutDb);
+                fJelasBoost[c] = Biquad.peaking(sr, 3000, 0.9, boostDb);
+            }
         }
         if (Math.abs(bassDb) > 0.01) {
             fBass = new Biquad[ch];
@@ -193,6 +214,7 @@ public class Pengolah {
                 int p = idx + 2 * c;
                 double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
                 if (fDengung != null) x = fDengung[c].proses(x);
+                if (fDengung2 != null) x = fDengung2[c].proses(x);
                 y[c] = x;
             }
             if (dm != null) {
@@ -206,6 +228,7 @@ public class Pengolah {
                 double x = y[c];
                 if (fBass != null) x = fBass[c].proses(x);
                 if (fTreble != null) x = fTreble[c].proses(x);
+                if (fJelasCut != null) { x = fJelasCut[c].proses(x); x = fJelasBoost[c].proses(x); }
                 if (nr != null) x = nr[c].proses(x);
                 if (fDesis != null) {
                     double s = fDesis[c].proses(x);
@@ -483,6 +506,12 @@ public class Pengolah {
                     (A + 1) + (A - 1) * cs + sa,
                     -2 * ((A - 1) + (A + 1) * cs),
                     (A + 1) + (A - 1) * cs - sa);
+        }
+
+        static Biquad peaking(double fs, double f, double qf, double db) {
+            double A = Math.pow(10, db / 40.0), w = 2 * Math.PI * f / fs;
+            double cs = Math.cos(w), al = Math.sin(w) / (2 * qf);
+            return dari(1 + al * A, -2 * cs, 1 - al * A, 1 + al / A, -2 * cs, 1 - al / A);
         }
 
         static Biquad highShelf(double fs, double f, double db) {
