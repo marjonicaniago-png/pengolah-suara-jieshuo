@@ -383,9 +383,10 @@ local function lingkungan()
         p.bandDb = function(buf, n, sr, ch, lo, hi)
           return ({ [20] = -45, [80] = -30, [1500] = -50, [160] = -20, [2000] = -40 })[lo] or -50
         end
-        p.buatPembersih = function(sr, bising)
+        p.buatPembersih = function(sr, bising, deru)
           local pend = 0
           M.pembersihDibuat = (M.pembersihDibuat or 0) + 1
+          M.pembersihDeru = deru
           return {
             masuk = function(d, n) pend = pend + n end,
             ambil = function(out, max) local g = math.min(pend, max); pend = pend - g; return g end,

@@ -165,6 +165,10 @@ periksa((M.pembersihDibuat or 0) >= 1, "Mesin pembersih dalam dipakai")
 local adaUcapRapi = false
 for _, u in ipairs(M.ucapanTTS) do if u.teks:find("Selesai dirapikan", 1, true) then adaUcapRapi = true end end
 periksa(adaUcapRapi, "Pemberitahuan selesai dirapikan diucapkan")
+-- Setelah bersih, muncul tawaran bagikan; tutup saja (pilih Tidak)
+local dBagi = dialogTampil()
+periksa(dBagi and dBagi._judul and dBagi._judul:find("Bagikan hasil"), "Muncul tawaran bagikan setelah hasil bersih")
+pilihItem(dBagi, 2)
 
 -- ===== Skenario 6: jalankan dua kali cepat, periksa HP, laporan =====
 jalankanPlugin()

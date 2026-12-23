@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.6";
+    public static final String VERSI = "3.8";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -337,14 +337,15 @@ public class Pengolah {
         bebanNs += System.nanoTime() - mulaiNs;
     }
 
-    /** Membuat pembersih dalam (penghilang bising offline) untuk hasil rapi. */
-    public PembersihDalam buatPembersih(int srp, int bising) {
+    /** Membuat pembersih dalam (penghilang bising offline) untuk hasil rapi.
+     *  deru: 0 tidak ada, 1 ringan, 2 kuat — seberapa keras nada rendah (deru mesin) dibuang. */
+    public PembersihDalam buatPembersih(int srp, int bising, int deru) {
         double a, l;
         if (bising <= 0) { a = 1.1; l = 0.28; }
         else if (bising == 1) { a = 1.3; l = 0.20; }
         else if (bising == 2) { a = 1.6; l = 0.12; }
         else { a = 2.0; l = 0.07; }
-        return new PembersihDalam(srp, a, l);
+        return new PembersihDalam(srp, a, l, deru);
     }
 
     /** Mengubah data stereo menjadi mono di tempat. Mengembalikan jumlah byte baru. */
@@ -679,14 +680,20 @@ public class Pengolah {
         final double[] subMin = new double[B];
         final FFT fft = new FFT(N);
         final double alpha, lantai, bias = 1.3;
+        final double binHz, fFull, fPass, loBandHi, loFloorMul;
         int pos = 0, vCount = 0, uPos = 0;
         long frame = 0;
         short[] outQ = new short[N * 4];
         int qHead = 0, qTail = 0;
 
-        PembersihDalam(int sr, double alpha, double lantai) {
+        PembersihDalam(int sr, double alpha, double lantai, int deru) {
             this.alpha = alpha;
             this.lantai = lantai;
+            this.binHz = (double) sr / N;
+            // Pemotong nada rendah (deru mesin) + penekanan ekstra pita rendah
+            if (deru >= 2) { fFull = 100; fPass = 175; loBandHi = 320; loFloorMul = 0.45; }
+            else if (deru == 1) { fFull = 60; fPass = 110; loBandHi = 260; loFloorMul = 0.65; }
+            else { fFull = 0; fPass = 0; loBandHi = 0; loFloorMul = 1.0; }
             for (int i = 0; i < N; i++) win[i] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * i / N)));
             for (int k = 0; k < B; k++) {
                 gPrev[k] = 1; gammaPrev[k] = 1; noise[k] = 1e-6; subMin[k] = 1e30;
@@ -758,7 +765,15 @@ public class Pengolah {
                 double xi = 0.98 * (gPrev[k] * gPrev[k] * gammaPrev[k]) + 0.02 * Math.max(gamma - 1, 0);
                 if (xi < 1e-6) xi = 1e-6;
                 double G = xi / (1 + xi);
-                if (G < lantai) G = lantai;
+                double fr = k * binHz;
+                // Pita rendah (deru) boleh ditekan lebih dalam: lantai lebih rendah
+                double lf = (loBandHi > 0 && fr < loBandHi) ? lantai * loFloorMul : lantai;
+                if (G < lf) G = lf;
+                // Pemotong nada rendah: buang deru di bawah ambang, landai sampai fPass
+                if (fFull > 0) {
+                    if (fr < fFull) G = 0;
+                    else if (fr < fPass) G *= (fr - fFull) / (fPass - fFull);
+                }
                 gTmp[k] = G;
                 gammaPrev[k] = gamma;
                 gPrev[k] = G;
