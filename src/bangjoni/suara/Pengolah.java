@@ -3,6 +3,7 @@ package bangjoni.suara;
 /**
  * Pengolah suara untuk Perekam Suara Jieshuo versi 3.0.
  * Buatan Bang Joni. Kritik dan saran: marjoni.rizki@gmail.com
+ * Nama paketnya diubah otomatis per nomor rilis (bangjoni.suara.bNOMOR).
  *
  * Urutan pengolahan tiap sampel:
  * penyaring dengung -> bass -> treble -> penghilang bising cerdas

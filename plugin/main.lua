@@ -1,5 +1,5 @@
 -- =====================================================
--- Perekam Suara Jieshuo versi 3.2.1
+-- Perekam Suara Jieshuo versi 3.2.2
 -- Buatan Bang Joni
 -- Kritik dan saran: marjoni.rizki@gmail.com
 --
@@ -35,7 +35,7 @@ import "java.text.SimpleDateFormat"
 import "java.net.URL"
 import "dalvik.system.DexClassLoader"
 
-local VERSI = "3.2.1"
+local VERSI = "3.2.2"
 local AKAR = "/storage/emulated/0/jieshuo"
 local FOLDER_REKAMAN = AKAR .. "/Rekaman"
 local FOLDER_DATA = AKAR .. "/PerekamBangJoni"
@@ -45,7 +45,7 @@ local FILE_LOG = FOLDER_DATA .. "/log.txt"
 local FILE_CADANGAN = FOLDER_DATA .. "/cadangan.aac"
 local FILE_TES = FOLDER_DATA .. "/tes_sebelum.wav"
 local FILE_TES_OLAH = FOLDER_DATA .. "/tes_sesudah.wav"
-local NOMOR_PENGOLAH_MIN = 5
+local NOMOR_PENGOLAH_MIN = 6
 local FILE_MANUAL_DEX = FOLDER_DATA .. "/pengolah.dex"
 local FILE_CEK = FOLDER_DATA .. "/pustaka_cek.txt"
 local URL_RILIS = "https://github.com/marjonicaniago-png/pengolah-suara-jieshuo/releases/download/terbaru/"
@@ -71,7 +71,14 @@ local berhentiSimpan, bukaPengaturan, mulaiRekam
 -- =====================================================
 -- ALAT BANTU
 -- =====================================================
+local bicaraTTS = nil -- diisi di bagian suara pemberitahuan
+
 local function bicara(teks)
+  if bicaraTTS then
+    local ok, hasil = pcall(bicaraTTS, teks)
+    if ok and hasil then return end
+  end
+  REK.ttsTerakhir = nil
   pcall(function() service.asyncSpeak(teks) end)
 end
 
@@ -199,11 +206,15 @@ local AWAL = {
   olah = "1", gaya = "kajian", bising = "sedang", dengung = "ringan", bass = "-2",
   treble = "0", desis = "ringan", imbang = "0", ratakan = "1", penguat = "0", fade = "1",
   kunci = "mati", duamik = "0", perbarui = "1", kunciDb = "-42", dengar = "mati",
+  -- Suara pemberitahuan
+  ttsMesin = "com.google.android.tts", ttsMesinNama = "Google TTS", ttsSuara = "otomatis",
+  ttsSuaraNama = "Otomatis, bahasa Indonesia", ttsCepat = "1.0", ttsNada = "1.0", ttsVolume = "1.0", ttsJalur = "media",
 }
 local URUTAN = { "format", "kualitas", "mik", "saluran", "batas", "ns", "agc", "aec",
   "peringatan", "telepon", "bagikan", "suara", "bacakan", "pengingat", "nama",
   "olah", "gaya", "bising", "dengung", "bass", "treble", "desis", "imbang", "ratakan", "penguat", "fade",
-  "kunci", "duamik", "perbarui", "kunciDb", "dengar" }
+  "kunci", "duamik", "perbarui", "kunciDb", "dengar",
+  "ttsMesin", "ttsMesinNama", "ttsSuara", "ttsSuaraNama", "ttsCepat", "ttsNada", "ttsVolume", "ttsJalur" }
 
 -- Gaya suara siap pakai
 local GAYA = {
@@ -253,6 +264,16 @@ local PILIHAN = {
       "Hasil kalibrasi" } },
   { kunci = "dengar", judul = "Dengar langsung lewat earphone", nilai = { "mati", "pelan", "sedang", "keras" },
     label = { "Mati", "Pelan", "Sedang", "Keras" } },
+  { kunci = "ttsMesin", judul = "Mesin suara", dinamis = true },
+  { kunci = "ttsSuara", judul = "Jenis suara", dinamis = true },
+  { kunci = "ttsCepat", judul = "Kecepatan suara", nilai = { "0.6", "0.8", "1.0", "1.25", "1.5", "2.0" },
+    label = { "Sangat lambat", "Lambat", "Normal", "Agak cepat", "Cepat", "Sangat cepat" } },
+  { kunci = "ttsNada", judul = "Nada suara", nilai = { "0.7", "0.85", "1.0", "1.15", "1.3" },
+    label = { "Rendah", "Agak rendah", "Normal", "Agak tinggi", "Tinggi" } },
+  { kunci = "ttsVolume", judul = "Volume suara", nilai = { "0.3", "0.5", "0.7", "0.85", "1.0" },
+    label = { "Pelan", "Agak pelan", "Sedang", "Agak keras", "Penuh" } },
+  { kunci = "ttsJalur", judul = "Jalur volume suara", nilai = { "media", "dering", "notifikasi", "alarm", "aksesibilitas", "panggilan" },
+    label = { "Media, musik dan video", "Nada dering", "Notifikasi", "Alarm", "Aksesibilitas, sama dengan pembaca layar", "Panggilan" } },
 }
 local PILIH = {}
 for _, p in ipairs(PILIHAN) do PILIH[p.kunci] = p end
@@ -282,6 +303,10 @@ local TAMPILAN = {
   { "centang", "bacakan", "Bacakan durasi dan ukuran file saat selesai" },
   { "centang", "pengingat", "Pengingat tiap 15 menit" },
   { "centang", "nama", "Beri nama saat selesai" },
+  { "judul", "Bagian suara pemberitahuan" },
+  { "pilih", "ttsMesin" }, { "pilih", "ttsSuara" }, { "pilih", "ttsCepat" }, { "pilih", "ttsNada" },
+  { "pilih", "ttsVolume" }, { "pilih", "ttsJalur" },
+  { "tombol", "bTesSuara", "Tes suara pemberitahuan" },
   { "judul", "Bagian laporan dan pembaruan" },
   { "centang", "perbarui", "Periksa pembaruan otomatis, sekali sehari" },
   { "tombol", "bPeriksaHP", "Periksa kemampuan HP" },
@@ -295,7 +320,8 @@ local BITRATE = {
   opus = { hemat = 24000, normal = 48000, tinggi = 96000 },
 }
 
-local function labelDari(p, v)
+local function labelDari(p, v, s)
+  if p.dinamis then return tostring((s and s[p.kunci .. "Nama"]) or v) end
   for i, x in ipairs(p.nilai) do
     if x == v then return p.label[i] end
   end
@@ -318,6 +344,164 @@ local function simpanSetelan(s)
   local t = {}
   for _, k in ipairs(URUTAN) do t[#t + 1] = k .. "=" .. tostring(s[k]) end
   tulisTeks(FILE_SETELAN, table.concat(t, "\n") .. "\n", false)
+  REK.setelanSuara = nil
+end
+
+-- =====================================================
+-- SUARA PEMBERITAHUAN (Google TTS atau mesin lain)
+-- Mesin TTS disimpan di penyimpanan Android supaya tetap ada
+-- walaupun ingatan plugin dihapus Jieshuo.
+-- =====================================================
+local USAGE_JALUR = { media = 1, dering = 6, notifikasi = 5, alarm = 4, aksesibilitas = 11, panggilan = 2 }
+
+local function ambilTTS(mesin)
+  local props = System.getProperties()
+  local kunci = "bangjoni.perekam.tts." .. tostring(mesin)
+  local t = props.get(kunci)
+  if t == nil then
+    local TTS = luajava.bindClass("android.speech.tts.TextToSpeech")
+    local pendengar = TTS.OnInitListener{ onInit = function(status)
+      pcall(function() System.getProperties().put(kunci .. ".status", tostring(status)) end)
+    end }
+    if mesin == "bawaan" then
+      t = TTS(service, pendengar)
+    else
+      t = TTS(service, pendengar, mesin)
+    end
+    props.put(kunci, t)
+  end
+  local status = props.get(kunci .. ".status")
+  return t, status ~= nil and tostring(status) == "0"
+end
+
+local function setelanSuara()
+  if not REK.setelanSuara then REK.setelanSuara = muatSetelan() end
+  return REK.setelanSuara
+end
+
+local function cariSuara(t, mesin, nama)
+  REK.suaraObj = REK.suaraObj or {}
+  local kunci = tostring(mesin) .. "|" .. tostring(nama)
+  if REK.suaraObj[kunci] then return REK.suaraObj[kunci] end
+  local hasil = nil
+  pcall(function()
+    local it = t.getVoices().iterator()
+    while it.hasNext() do
+      local v = it.next()
+      if tostring(v.getName()) == nama then
+        hasil = v
+        break
+      end
+    end
+  end)
+  REK.suaraObj[kunci] = hasil
+  return hasil
+end
+
+-- Mengucapkan teks dengan pengaturan s. Mengembalikan true kalau diucapkan oleh mesin TTS.
+local function bicaraDengan(s, teks)
+  if s.ttsMesin == "jieshuo" then return false end
+  local t, siap = ambilTTS(s.ttsMesin)
+  if not siap then return false end
+  t.setSpeechRate((tonumber(s.ttsCepat) or 1) + 0.0)
+  t.setPitch((tonumber(s.ttsNada) or 1) + 0.0)
+  local v = nil
+  if s.ttsSuara ~= "otomatis" then v = cariSuara(t, s.ttsMesin, s.ttsSuara) end
+  if v then
+    t.setVoice(v)
+  else
+    pcall(function() t.setLanguage(Locale("id", "ID")) end)
+  end
+  pcall(function()
+    local AB = luajava.bindClass("android.media.AudioAttributes$Builder")
+    t.setAudioAttributes(AB().setUsage(USAGE_JALUR[s.ttsJalur] or 1).setContentType(1).build())
+  end)
+  local Bundle = luajava.bindClass("android.os.Bundle")
+  local b = Bundle()
+  b.putFloat("volume", (tonumber(s.ttsVolume) or 1) + 0.0)
+  REK.nomorUcap = (REK.nomorUcap or 0) + 1
+  local hasil = t.speak(teks, 0, b, "perekam" .. REK.nomorUcap)
+  if bulat(hasil) ~= 0 then return false end
+  REK.ttsTerakhir = t
+  return true
+end
+
+bicaraTTS = function(teks) return bicaraDengan(setelanSuara(), teks) end
+
+-- Menunggu ucapan terakhir selesai, lalu menjalankan "lalu".
+local function tungguSelesaiBicara(lalu, perkiraanMs)
+  local t = REK.ttsTerakhir
+  if not t then
+    nanti(perkiraanMs, lalu)
+    return
+  end
+  local mulai = System.currentTimeMillis()
+  local sudah = false
+  local function cek()
+    local sedang = false
+    pcall(function() sedang = t.isSpeaking() end)
+    if sedang then sudah = true end
+    local lama = System.currentTimeMillis() - mulai
+    if (sudah and not sedang) or lama > 8000 or (not sudah and lama > 2000) then
+      nanti(150, lalu)
+    else
+      nanti(100, cek)
+    end
+  end
+  nanti(100, cek)
+end
+
+-- Menunggu mesin TTS siap (paling lama 2,5 detik), lalu mengucapkan dan menunggu selesai.
+local function ucapkanLaluTunggu(teks, lalu)
+  local s = setelanSuara()
+  local mulai = System.currentTimeMillis()
+  local function coba()
+    local siap = true
+    if s.ttsMesin ~= "jieshuo" then
+      local ok, _, sp = pcall(ambilTTS, s.ttsMesin)
+      siap = ok and sp
+    end
+    if siap or System.currentTimeMillis() - mulai > 2500 then
+      bicara(teks)
+      tungguSelesaiBicara(lalu, math.max(1500, #teks * 70))
+    else
+      nanti(200, coba)
+    end
+  end
+  coba()
+end
+
+local function daftarMesin()
+  local nilai, label = { "jieshuo" }, { "Suara Jieshuo" }
+  local t = ambilTTS("bawaan")
+  local daftar = t.getEngines()
+  for i = 0, daftar.size() - 1 do
+    local e = daftar.get(i)
+    nilai[#nilai + 1] = tostring(e.name)
+    label[#label + 1] = tostring(e.label)
+  end
+  return nilai, label
+end
+
+local function daftarSuara(mesin)
+  local t, siap = ambilTTS(mesin)
+  if not siap then return nil end
+  local nilai, label = { "otomatis" }, { "Otomatis, bahasa Indonesia" }
+  local n = 0
+  local it = t.getVoices().iterator()
+  while it.hasNext() do
+    local v = it.next()
+    local bahasa = tostring(v.getLocale().getLanguage())
+    if bahasa == "in" or bahasa == "id" then
+      n = n + 1
+      local nama = tostring(v.getName())
+      local internet = false
+      pcall(function() internet = v.isNetworkConnectionRequired() end)
+      nilai[#nilai + 1] = nama
+      label[#label + 1] = "Suara " .. n .. ", " .. nama .. (internet and ", perlu internet" or "")
+    end
+  end
+  return nilai, label
 end
 
 -- =====================================================
@@ -447,13 +631,23 @@ local function buatPengolah(s, ch, pakaiMonitor)
   -- Setiap nomor pengolah punya nama paket sendiri (bangjoni.suara.bNOMOR),
   -- supaya Jieshuo tidak tertukar dengan pengolah lama yang masih diingatnya.
   local nomorSekarang = tonumber(((bacaTeks(File(folderPustaka(), "versi.txt").getAbsolutePath()) or ""):match("%d+")) or "") or 0
+  -- Pengolah yang sudah dimuat disimpan di penyimpanan Android (System properties),
+  -- supaya hanya dimuat sekali walaupun ingatan plugin dihapus Jieshuo.
   if not REK.pustaka or REK.pustakaNomor ~= nomorSekarang then
-    local fDex = File(folderPustaka(), "pengolah.dex")
-    fDex.setReadOnly()
-    local loader = DexClassLoader(fDex.getAbsolutePath(),
-      service.getCodeCacheDir().getAbsolutePath(), nil, service.getClassLoader())
-    local okK, kelas = pcall(function() return loader.loadClass("bangjoni.suara.b" .. nomorSekarang .. ".Pengolah") end)
-    if not okK then kelas = loader.loadClass("bangjoni.suara.Pengolah") end
+    local props = System.getProperties()
+    local kunciProp = "bangjoni.perekam.pengolah." .. nomorSekarang
+    local kelas = props.get(kunciProp)
+    if kelas == nil then
+      local fDex = File(folderPustaka(), "pengolah.dex")
+      fDex.setReadOnly()
+      local loader = DexClassLoader(fDex.getAbsolutePath(),
+        service.getCodeCacheDir().getAbsolutePath(), nil, service.getClassLoader())
+      local okK, k = pcall(function() return loader.loadClass("bangjoni.suara.b" .. nomorSekarang .. ".Pengolah") end)
+      if not okK then k = loader.loadClass("bangjoni.suara.Pengolah") end
+      kelas = k
+      props.put(kunciProp, kelas)
+      catatLog("Pengolah suara nomor " .. nomorSekarang .. " dimuat")
+    end
     REK.pustaka = kelas
     REK.pustakaNomor = nomorSekarang
   end
@@ -731,6 +925,9 @@ local function periksaBerkala(R)
   local now = System.currentTimeMillis()
   if now < R.cekMs then return end
   R.cekMs = now + 1000
+  -- Tanda hidup di penyimpanan Android: kalau Jieshuo membuat ingatan plugin baru,
+  -- ingatan baru tahu rekaman ini masih berjalan dan bisa mengirim perintah ke sini.
+  pcall(function() System.getProperties().put("bangjoni.perekam.detak", tostring(now)) end)
   local detik = R.ditulis / R.bpd
 
   -- Jeda otomatis saat telepon
@@ -897,6 +1094,14 @@ end
 local function jalankanDetak(R)
   R.runnable = Runnable{ run = function()
     if REK.R ~= R or not R.hidup then return end
+    pcall(function()
+      local props = System.getProperties()
+      local perintah = props.get("bangjoni.perekam.perintah")
+      if perintah ~= nil and tostring(perintah) == "menu" then
+        props.put("bangjoni.perekam.perintah", "")
+        REK.bukaMenu()
+      end
+    end)
     local ok, err = pcall(detak, R)
     if not ok then
       gagal("Rekaman berhenti karena kesalahan", err)
@@ -911,6 +1116,7 @@ end
 local function hentikanMesin(R)
   R.hidup = false
   R.berhentiMs = System.currentTimeMillis()
+  pcall(function() System.getProperties().put("bangjoni.perekam.detak", "0") end)
   if R.track then
     pcall(function() R.track.stop() end)
     pcall(function() R.track.release() end)
@@ -1141,7 +1347,7 @@ local function siapkan(R, s, modeTes)
   pasang(AutomaticGainControl, s.agc == "1", "penguat suara")
   pasang(AcousticEchoCanceler, s.aec == "1", "peredam gema")
   if #tidakAda > 0 then
-    R.infoEfek = table.concat(tidakAda, " dan ") .. " tidak tersedia di HP ini"
+    R.infoEfek = (table.concat(tidakAda, " dan ") .. " tidak tersedia di HP ini"):gsub("^%l", string.upper)
     catatLog(R.infoEfek)
   end
 
@@ -1255,17 +1461,18 @@ mulaiRekam = function(s, modeTes)
     REK.sudahInfoEfek = true
   end
   -- Ucapan dan bunyi tanda selesai dulu, baru suara mulai disimpan.
-  -- Ucapan ditunda sebentar supaya tidak terpotong suara Jieshuo sendiri.
-  local lamaUcap = math.max(1500, #teks * 70)
-  R.buangSampaiMs = System.currentTimeMillis() + 350 + lamaUcap + 500
+  -- Plugin menunggu mesin TTS benar-benar selesai berbicara.
+  R.buangSampaiMs = System.currentTimeMillis() + 60000
   nanti(350, function()
-    if REK.R == R and R.hidup then bicara(teks) end
-  end)
-  nanti(350 + lamaUcap, function()
-    if REK.R == R and R.hidup and s.suara == "1" then
-      pcall(function() service.playSoundGestureBegin() end)
-      getar()
-    end
+    if not (REK.R == R and R.hidup) then return end
+    ucapkanLaluTunggu(teks, function()
+      if REK.R == R and R.hidup then
+        if s.suara == "1" then pcall(function() service.playSoundGestureBegin() end) end
+        getar()
+        R.buangSampaiMs = System.currentTimeMillis() + 500
+        catatLog("Suara mulai disimpan setelah pemberitahuan selesai")
+      end
+    end)
   end)
 
   -- Catatan lengkap untuk laporan (tanpa nama file)
@@ -1756,6 +1963,17 @@ local function cekKemampuan()
   t("Uji stereo mikrofon bawah: " .. tostring(h1))
   local ok2, h2 = pcall(ujiStereo, MediaRecorder.AudioSource.CAMCORDER)
   t("Uji stereo mikrofon atas: " .. tostring(h2))
+  pcall(function()
+    local nilai, label = daftarMesin()
+    local nama = {}
+    for i = 2, #label do nama[#nama + 1] = label[i] .. " (" .. nilai[i] .. ")" end
+    t("Mesin TTS terpasang: " .. (#nama > 0 and table.concat(nama, ", ") or "tidak ada"))
+    local st = setelanSuara()
+    if st.ttsMesin ~= "jieshuo" then
+      local nv = daftarSuara(st.ttsMesin)
+      t("Suara bahasa Indonesia di mesin terpilih: " .. (nv and tostring(#nv - 1) or "mesin belum siap"))
+    end
+  end)
   -- Uji kecepatan pengolah dengan semua fitur menyala
   local okK, hK = pcall(function()
     local uji = salin(AWAL)
@@ -1926,7 +2144,7 @@ bukaPengaturan = function()
 
   local function segarkan()
     for _, p in ipairs(PILIHAN) do
-      local lbl = labelDari(p, s[p.kunci])
+      local lbl = labelDari(p, s[p.kunci], s)
       if p.kunci == "kunci" and s.kunci == "kalibrasi" then lbl = lbl .. ", batas " .. tostring(s.kunciDb) .. " dB" end
       ids["p_" .. p.kunci].setText(p.judul .. ": " .. lbl .. ". Ketuk untuk mengganti")
     end
@@ -1944,6 +2162,30 @@ bukaPengaturan = function()
   for _, p in ipairs(PILIHAN) do
     ids["p_" .. p.kunci].onClick = function()
       ambilCentang()
+      if p.dinamis then
+        local ok, nilai, label
+        if p.kunci == "ttsMesin" then
+          ok, nilai, label = pcall(daftarMesin)
+        else
+          ok, nilai, label = pcall(daftarSuara, s.ttsMesin)
+        end
+        if not ok or not nilai then
+          pcall(function() service.asyncSpeak("Mesin suara sedang disiapkan. Coba lagi sebentar.") end)
+          if not ok then catatLog("Daftar " .. p.judul .. " gagal: " .. tostring(nilai)) end
+          return
+        end
+        pilih(p.judul, label, function(i)
+          s[p.kunci] = nilai[i]
+          s[p.kunci .. "Nama"] = label[i]
+          if p.kunci == "ttsMesin" then
+            s.ttsSuara, s.ttsSuaraNama = "otomatis", "Otomatis, bahasa Indonesia"
+            if nilai[i] ~= "jieshuo" then pcall(ambilTTS, nilai[i]) end
+          end
+          segarkan()
+          pcall(function() service.asyncSpeak(p.judul .. ", " .. label[i]) end)
+        end)
+        return
+      end
       pilih(p.judul, p.label, function(i)
         s[p.kunci] = p.nilai[i]
         local ucap = p.judul .. ", " .. p.label[i]
@@ -1954,6 +2196,13 @@ bukaPengaturan = function()
         elseif KUNCI_GAYA[p.kunci] and s.gaya ~= "sendiri" then
           s.gaya = "sendiri"
           ucap = ucap .. ". Gaya suara menjadi Atur sendiri."
+        elseif p.kunci == "ttsJalur" and (p.nilai[i] == "dering" or p.nilai[i] == "notifikasi") then
+          local okR, mode = pcall(function() return bulat(service.getSystemService(Context.AUDIO_SERVICE).getRingerMode()) end)
+          if okR and mode ~= 2 then
+            ucap = ucap .. ". Perhatian, HP sedang senyap atau getar, jadi suara di jalur ini tidak akan terdengar."
+          else
+            ucap = ucap .. ". Jalur ini ikut diam kalau HP disenyapkan."
+          end
         end
         segarkan()
         bicara(ucap)
@@ -1985,6 +2234,20 @@ bukaPengaturan = function()
         bicara("Pengolah suara belum bisa diunduh. Periksa internet.")
       end
     end)
+  end
+
+  ids.bTesSuara.onClick = function()
+    ambilCentang()
+    local contoh = "Ini contoh suara pemberitahuan Perekam Suara Jieshuo."
+    local ok, hasil = pcall(bicaraDengan, s, contoh)
+    if not (ok and hasil) then
+      if s.ttsMesin == "jieshuo" then
+        pcall(function() service.asyncSpeak(contoh) end)
+      else
+        if not ok then catatLog("Tes suara gagal: " .. tostring(hasil)) end
+        pcall(function() service.asyncSpeak("Mesin suara sedang disiapkan. Coba lagi sebentar.") end)
+      end
+    end
   end
 
   ids.bKalibrasi.onClick = function()
@@ -2086,9 +2349,7 @@ end
 local function lanjutkan(R, ucapan)
   -- Suara pemberitahuan selesai dulu, baru rekaman dilanjutkan
   R.melanjutkan = true
-  bicara(ucapan)
-  local tunggu = math.max(1500, #ucapan * 70)
-  nanti(tunggu, function()
+  ucapkanLaluTunggu(ucapan, function()
     if REK.R == R and R.hidup then
       R.jeda = false
       R.melanjutkan = false
@@ -2154,11 +2415,19 @@ local function menuKontrol()
   end)
 end
 
+REK.bukaMenu = function()
+  if REK.aktif and REK.R and not REK.R.tes then menuKontrol() end
+end
+
 -- =====================================================
 -- JALUR UTAMA
 -- =====================================================
 local function utama()
   if not REK.handler then REK.handler = Handler(Looper.getMainLooper()) end
+  pcall(function()
+    local st = setelanSuara()
+    if st.ttsMesin ~= "jieshuo" then ambilTTS(st.ttsMesin) end
+  end)
 
   if REK.aktif and REK.R then
     local R = REK.R
@@ -2174,6 +2443,16 @@ local function utama()
       return
     end
     menuKontrol()
+    return
+  end
+
+  -- Rekaman masih berjalan di ingatan plugin yang lama: kirim perintah buka menu ke sana
+  local okD, detakTerakhir = pcall(function()
+    return tonumber(tostring(System.getProperties().get("bangjoni.perekam.detak") or "0")) or 0
+  end)
+  if okD and System.currentTimeMillis() - detakTerakhir < 3000 then
+    pcall(function() System.getProperties().put("bangjoni.perekam.perintah", "menu") end)
+    catatLog("Rekaman masih berjalan di ingatan plugin yang lama, perintah buka menu dikirim")
     return
   end
 

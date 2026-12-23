@@ -1,0 +1,207 @@
+-- Menjalankan main.lua di HP tiruan dengan berbagai skenario
+local M = dofile((arg and arg[0] and arg[0]:match("^(.*)/") or ".") .. "/tiruan.lua"); _G.__M = M
+local G = M.lingkungan()
+setmetatable(G, { __index = _G })
+local MAIN = arg[1] or "/home/claude/main.lua"
+local hasil, gagalJumlah = {}, 0
+local function periksa(syarat, uraian)
+  hasil[#hasil + 1] = (syarat and "LULUS  " or "GAGAL  ") .. uraian
+  if not syarat then gagalJumlah = gagalJumlah + 1 end
+end
+local function jalankanPlugin()
+  local f, err = loadfile(MAIN, "t", G)
+  assert(f, err)
+  local ok, e = pcall(f)
+  if not ok then M.catat("GALAT PLUGIN: " .. tostring(e)); M.galat = (M.galat or 0) + 1 end
+end
+local function dialogTampil()
+  for i = #M.dialog, 1, -1 do if M.dialog[i].tampil then return M.dialog[i] end end
+end
+local function idsDari(d)
+  -- ids disimpan lewat loadlayout ke tabel lokal; kita ambil dari onClick yang dipasang
+  return d._ids
+end
+-- bungkus loadlayout supaya ids bisa diakses dari dialog
+local llAsli = G.loadlayout
+local idsTerakhir
+G.loadlayout = function(def, ids) idsTerakhir = ids; return llAsli(def, ids) end
+local ldAsli = G.LuaDialog
+G.LuaDialog = function(...)
+  local d = ldAsli(...)
+  local showAsli = d.show
+  d.show = function() d._ids = idsTerakhir; showAsli() end
+  return d
+end
+local function pilihItem(d, i)
+  local ids = d._ids
+  ids.daftar.onItemClick(nil, nil, i - 1)
+end
+local function klik(d, id)
+  local v = d._ids[id]
+  assert(v, "tombol tidak ada: " .. id)
+  v.onClick()
+end
+local function isiLog()
+  return M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/log.txt"] or ""
+end
+local function setelan()
+  return M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/pengaturan.txt"] or ""
+end
+local function ucapanTTSTerakhir() return M.ucapanTTS[#M.ucapanTTS] end
+local function adaUcapanJieshuo(pola)
+  for _, u in ipairs(M.ucapanJieshuo) do if u:find(pola, 1, true) then return true end end
+  return false
+end
+
+-- ===== Skenario 1: pertama kali, pengaturan terbuka =====
+jalankanPlugin()
+M.majukan(1500)
+local dp = dialogTampil()
+periksa(dp and dp._judul == "Pengaturan Perekam Suara", "Pertama kali dijalankan, pengaturan terbuka")
+periksa((M.ttsDibuat or 0) >= 1, "Mesin Google TTS disiapkan lebih awal")
+
+-- ===== Skenario 2: pilih mesin, suara, kecepatan, tes suara =====
+klik(dp, "p_ttsMesin")
+local dMesin = dialogTampil()
+periksa(dMesin and dMesin._judul == "Mesin suara" and #dMesin._ids.daftar.adapter._daftar == 3,
+  "Daftar mesin suara tampil: Jieshuo, Google, Samsung")
+pilihItem(dMesin, 2)
+M.majukan(1200)
+klik(dp, "p_ttsSuara")
+local dSuara = dialogTampil()
+local jSuara = dSuara and #dSuara._ids.daftar.adapter._daftar or 0
+periksa(dSuara and dSuara._judul == "Jenis suara" and jSuara == 3, "Daftar suara bahasa Indonesia tampil (otomatis + 2 suara), jumlah " .. jSuara)
+pilihItem(dSuara, 2)
+klik(dp, "p_ttsCepat")
+pilihItem(dialogTampil(), 4)
+klik(dp, "bTesSuara")
+local u = ucapanTTSTerakhir()
+periksa(u and u.teks:find("contoh suara") and u.cepat == 1.25 and u.suara == "id-id-x-ide-local",
+  "Tes suara memakai Google TTS, kecepatan Agak cepat, suara pilihan")
+M.modeDering = 1
+klik(dp, "p_ttsJalur")
+pilihItem(dialogTampil(), 2)
+local adaPeringatan = adaUcapanJieshuo("senyap atau getar")
+for _, x in ipairs(M.ucapanTTS) do if x.teks:find("senyap atau getar", 1, true) then adaPeringatan = true end end
+periksa(adaPeringatan, "Peringatan jalur Nada dering saat HP senyap")
+M.modeDering = 2
+klik(dp, "p_ttsJalur")
+pilihItem(dialogTampil(), 1)
+klik(dp, "bSimpan")
+periksa(setelan():find("ttsCepat=1.25", 1, true) and setelan():find("ttsSuara=id-id-x-ide-local", 1, true),
+  "Pengaturan suara tersimpan")
+M.majukan(3000)
+
+-- ===== Skenario 3: mulai merekam, TTS selesai dulu baru merekam =====
+local nUcap = #M.ucapanTTS
+jalankanPlugin()
+M.majukan(8000)
+local uMulai = M.ucapanTTS[nUcap + 1]
+periksa(uMulai and uMulai.teks:find("^Mulai merekam"), "Pemberitahuan 'Mulai merekam' diucapkan oleh Google TTS")
+local bunyi = M.bunyi[#M.bunyi]
+periksa(uMulai and bunyi and bunyi[2] >= uMulai.selesai, "Bunyi tanda terdengar setelah TTS selesai")
+periksa(isiLog():find("Suara mulai disimpan setelah pemberitahuan selesai", 1, true), "Rekaman baru dimulai setelah pemberitahuan")
+periksa(isiLog():find("Pengolah suara aktif", 1, true), "Pengolah suara aktif")
+periksa(M.jumlahLoader == 1, "Pengolah dimuat 1 kali")
+
+-- ===== Skenario 4: menu langsung jeda, lanjutkan setelah TTS =====
+M.majukan(10000)
+jalankanPlugin()
+local dMenu = dialogTampil()
+periksa(dMenu and dMenu._judul:find("^Rekaman dijeda"), "Menu muncul dan rekaman langsung dijeda")
+periksa(G.REK.R and G.REK.R.jeda == true, "Status rekaman: dijeda")
+local nU = #M.ucapanTTS
+pilihItem(dMenu, 1)
+M.majukan(300)
+periksa(G.REK.R.jeda == true, "Masih dijeda selama kata 'Dilanjutkan' diucapkan")
+M.majukan(3000)
+local uLanjut = M.ucapanTTS[nU + 1]
+periksa(uLanjut and uLanjut.teks == "Dilanjutkan." and G.REK.R.jeda == false, "Rekaman lanjut setelah kata 'Dilanjutkan' selesai")
+
+-- ===== Skenario 5: ingatan plugin dihapus Jieshuo =====
+M.antrian = {}
+G.REK = nil
+M.majukan(3500) -- ingatan lama sudah mati, tanda hidupnya kedaluwarsa
+jalankanPlugin()
+M.majukan(8000)
+periksa(M.jumlahLoader == 1, "Setelah ingatan plugin dihapus, pengolah tidak dimuat ulang (tetap 1 kali)")
+periksa(M.ttsDibuat == 2, "Mesin TTS tidak dibuat ulang (bawaan + Google saja), jumlah " .. tostring(M.ttsDibuat))
+M.majukan(5000)
+jalankanPlugin()
+pilihItem(dialogTampil(), 2)
+M.majukan(12000)
+periksa(isiLog():find("Selesai rekaman nomor 2", 1, true), "Berhenti dan simpan berhasil")
+
+-- ===== Skenario 6: jalankan dua kali cepat, periksa HP, laporan =====
+jalankanPlugin()
+M.majukan(500)
+jalankanPlugin()
+M.majukan(1000)
+local dSet = dialogTampil()
+periksa(dSet and dSet._judul == "Pengaturan Perekam Suara", "Dua kali cepat: rekaman dibatalkan, pengaturan terbuka")
+klik(dSet, "bPeriksaHP")
+M.majukan(3000)
+local dHP = dialogTampil()
+local teksHP = dHP and dHP._ids and "" or ""
+periksa(isiLog():find("Mesin TTS terpasang: Speech Services by Google", 1, true), "Periksa HP mencatat mesin TTS terpasang")
+periksa(isiLog():find("Suara bahasa Indonesia di mesin terpilih: 2", 1, true), "Periksa HP mencatat jumlah suara bahasa Indonesia")
+klik(dSet, "bLaporan")
+M.majukan(3000)
+periksa(M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/laporan.txt"] ~= nil, "Laporan dibuat dan aplikasi email dibuka")
+
+-- ===== Skenario 7: tes bandingkan dan kalibrasi =====
+jalankanPlugin()
+M.majukan(500)
+jalankanPlugin()
+M.majukan(1000)
+dSet = dialogTampil()
+klik(dSet, "bTes")
+M.majukan(40000)
+periksa(isiLog():find("Mulai tes bandingkan", 1, true) and adaUcapanJieshuo("") , "Tes bandingkan berjalan sampai selesai")
+dSet = dialogTampil()
+klik(dSet, "bKalibrasi")
+M.majukan(40000)
+periksa(isiLog():find("Kalibrasi", 1, true) ~= nil, "Kalibrasi berjalan sampai selesai")
+
+-- ===== Skenario 8: suara Jieshuo dipilih =====
+local st = setelan():gsub("ttsMesin=[^\n]*", "ttsMesin=jieshuo")
+M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/pengaturan.txt"] = st
+G.REK.setelanSuara = nil
+local nJ = #M.ucapanJieshuo
+jalankanPlugin()
+M.majukan(8000)
+local adaMulai = false
+for i = nJ + 1, #M.ucapanJieshuo do if M.ucapanJieshuo[i]:find("^Mulai merekam") then adaMulai = true end end
+periksa(adaMulai, "Kalau memilih Suara Jieshuo, pemberitahuan memakai suara Jieshuo")
+periksa(isiLog():find("Suara mulai disimpan", 1, true), "Rekaman tetap dimulai dengan suara Jieshuo")
+
+-- ===== Skenario 9: Jieshuo membuat ingatan baru saat rekaman masih berjalan =====
+M.majukan(5000)
+local G2 = M.lingkungan()
+setmetatable(G2, { __index = _G })
+G2.loadlayout = G.loadlayout
+G2.LuaDialog = G.LuaDialog
+local loaderSebelum = M.jumlahLoader
+local f2 = assert(loadfile(MAIN, "t", G2))
+f2()
+M.majukan(1500)
+local dLama = dialogTampil()
+periksa(dLama and dLama._judul:find("^Rekaman dijeda"), "Ingatan baru mengirim perintah, menu muncul dari rekaman yang masih berjalan")
+periksa(G.REK.R and G.REK.R.jeda == true, "Rekaman lama langsung dijeda")
+periksa(M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/sedang_merekam.txt"] ~= nil, "Catatan rekaman yang masih berjalan tidak dihapus")
+periksa(M.jumlahLoader == loaderSebelum, "Ingatan baru tidak memuat pengolah lagi")
+pilihItem(dLama, 2)
+M.majukan(12000)
+periksa(isiLog():find("Selesai rekaman nomor 5", 1, true), "Rekaman lama berhasil dihentikan dan disimpan lewat menu itu")
+f2()
+M.majukan(8000)
+periksa(G2.REK.aktif == true, "Setelah itu, ingatan baru bisa merekam seperti biasa")
+
+periksa((M.galat or 0) == 0, "Tidak ada galat Lua selama semua skenario (" .. tostring(M.galat or 0) .. ")")
+local adaGalatLog = isiLog():find("kesalahan", 1, true) or isiLog():find("GALAT", 1, true) or isiLog():find("tidak dipakai", 1, true)
+periksa(not adaGalatLog, "Log plugin bersih dari kesalahan")
+
+print(table.concat(hasil, "\n"))
+print(string.format("\nTotal: %d uji, %d gagal", #hasil, gagalJumlah))
+if os.getenv("TAMPIL_LOG") then print("\n--- log.txt ---\n" .. isiLog()) end
+if os.getenv("TAMPIL_PERISTIWA") then print("\n--- peristiwa ---\n" .. table.concat(M.peristiwa, "\n")) end
