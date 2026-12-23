@@ -339,6 +339,9 @@ local function lingkungan()
         p.ambilSisa = function() return 0 end
         p.stat = function(k) if k == "detik" then return 10 end return 1 end
         p.rmsDb = function() return -50 end
+        p.bandDb = function(buf, n, sr, ch, lo, hi)
+          return ({ [20] = -45, [80] = -30, [1500] = -50, [160] = -20, [2000] = -40 })[lo] or -50
+        end
         return p
       end }
     end }

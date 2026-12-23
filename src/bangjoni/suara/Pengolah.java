@@ -468,6 +468,27 @@ public class Pengolah {
     // =====================================================
     // Filter biquad (rumus RBJ Audio EQ Cookbook)
     // =====================================================
+    // Tingkat energi (dB) pada pita frekuensi lo..hi, untuk kalibrasi pintar.
+    public double bandDb(byte[] buf, int n, int srp, int chp, double lo, double hi) {
+        int frames = n / (2 * chp);
+        if (frames < 2) return -120;
+        Biquad h1 = Biquad.highPass(srp, lo, 0.707), h2 = Biquad.highPass(srp, lo, 0.707);
+        Biquad l1 = Biquad.lowPass(srp, hi, 0.707), l2 = Biquad.lowPass(srp, hi, 0.707);
+        double sum = 0; int idx = 0;
+        for (int f = 0; f < frames; f++) {
+            double x = 0;
+            for (int c = 0; c < chp; c++) {
+                int p = idx + 2 * c;
+                x += (short) ((buf[p] & 0xFF) | (buf[p + 1] << 8)) / 32768.0;
+            }
+            x /= chp;
+            x = h1.proses(x); x = h2.proses(x); x = l1.proses(x); x = l2.proses(x);
+            sum += x * x;
+            idx += 2 * chp;
+        }
+        return 10 * Math.log10(sum / frames + 1e-20);
+    }
+
     static final class Biquad {
         double b0, b1, b2, a1, a2, x1, x2, y1, y2;
 
@@ -506,6 +527,11 @@ public class Pengolah {
                     (A + 1) + (A - 1) * cs + sa,
                     -2 * ((A - 1) + (A + 1) * cs),
                     (A + 1) + (A - 1) * cs - sa);
+        }
+
+        static Biquad lowPass(double fs, double f, double qf) {
+            double w = 2 * Math.PI * f / fs, cs = Math.cos(w), al = Math.sin(w) / (2 * qf);
+            return dari((1 - cs) / 2, 1 - cs, (1 - cs) / 2, 1 + al, -2 * cs, 1 - al);
         }
 
         static Biquad peaking(double fs, double f, double qf, double db) {
