@@ -111,7 +111,7 @@ local function lingkungan()
   end
 
   -- ---------------- array byte & ByteBuffer ----------------
-  E.byte = setmetatable({}, { __index = function(_, n) return { n = n, length = n, _byte = true } end })
+  E.byte = setmetatable({}, { __index = function(_, n) return { n = n, _byte = true } end })
   local function buatBB(arr)
     local bb = {}
     bb.order = function() return bb end
