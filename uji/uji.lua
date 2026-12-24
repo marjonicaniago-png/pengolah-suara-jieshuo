@@ -194,6 +194,8 @@ periksa(isiLog():find("Suara bahasa Indonesia di mesin terpilih: 2", 1, true), "
 periksa(isiLog():find("Sumber mikrofon didukung:", 1, true), "Periksa HP mencatat sumber mikrofon yang didukung")
 periksa(isiLog():find("Audio latensi rendah: tersedia", 1, true), "Periksa HP mencatat audio latensi rendah")
 periksa(isiLog():find("Efek audio tersedia:", 1, true), "Periksa HP mencatat efek audio tersedia")
+periksa(isiLog():find("Bluetooth 5.2 ke atas", 1, true), "Periksa HP menebak seri Bluetooth dari fitur")
+periksa(isiLog():find("Fitur Bluetooth HP:", 1, true) and isiLog():find("LE Audio", 1, true), "Periksa HP mencatat fitur Bluetooth")
 klik(dSet, "bLaporan")
 M.majukan(3000)
 periksa(M.fs["/storage/emulated/0/jieshuo/PerekamBangJoni/laporan.txt"] ~= nil, "Laporan dibuat dan aplikasi email dibuka")

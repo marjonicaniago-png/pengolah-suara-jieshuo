@@ -463,6 +463,7 @@ local function lingkungan()
       end
       if n == "android.net.Uri" then return { parse = function(x) return x end } end
       if n == "android.media.audiofx.AudioEffect" then return E.AudioEffect end
+      if n == "android.bluetooth.BluetoothStatusCodes" then return { FEATURE_SUPPORTED = 10 } end
       error("bindClass tidak dikenal: " .. n)
     end,
     astable = function(x) return x._arr or x end,
@@ -474,6 +475,15 @@ local function lingkungan()
     getSystemService = function(n)
       if n == "audio" then return audioManager end
       if n == "power" then return powerManager end
+      if n == "bluetooth" then return { getAdapter = function() return {
+        isLe2MPhySupported = function() return true end,
+        isLeCodedPhySupported = function() return true end,
+        isLeExtendedAdvertisingSupported = function() return true end,
+        isLePeriodicAdvertisingSupported = function() return true end,
+        isLeAudioSupported = function() return 10 end,
+        isLeAudioBroadcastSourceSupported = function() return 11 end,
+        getBondedDevices = function() return { toArray = function() return { _arr = {} } end } end,
+      } end } end
       if n == "battery" then return { getIntProperty = function() return 70 end } end
       if n == "location" then
         return { getLastKnownLocation = function(sumber)
