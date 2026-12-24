@@ -229,6 +229,8 @@ periksa(adaUcapanJieshuo("Memakai pengunci otomatis untuk Masjid Siak") or (func
   "Rekaman di tempat yang sama memakai pengunci tempat itu")
 periksa(M.aturTerakhir.kunci == 4, "Pengolah menerima mode pengunci otomatis")
 periksa(M.aturTerakhir.kunciKuat == 1, "Kekuatan pengunci awal: halus")
+periksa(M.aturTerakhir.jarak == 0, "Jarak suara masuk awal: longgar (0)")
+periksa(M.aturTerakhir.suaraorang == 0, "Utamakan suara manusia awal: mati (0)")
 jalankanPlugin()
 M.majukan(1500)
 local dM = dialogTampil()

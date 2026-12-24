@@ -335,7 +335,7 @@ local function lingkungan()
       if u:find("panduan.txt") then
         local f = io.open("plugin/panduan.txt"); isi = f:read("a"); f:close()
       elseif u:find("versi_plugin") then isi = M.versiPluginJauh or "3.2.3"
-      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "6"
+      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "13"
       elseif u:find("pengolah.dex") then isi = string.rep("D", 15000) end
       local habis = false
       return {
@@ -371,7 +371,7 @@ local function lingkungan()
         p._loader = id
         p.atur = function(k, v) M.aturTerakhir = M.aturTerakhir or {}; M.aturTerakhir[k] = v end
         p.siapkan = function() end
-        p.versi = function() return "3.10" end
+        p.versi = function() return "3.13" end
         p.proses = function() end
         p.jadikanMono = function(b, n) return n // 2 end
         p.ambilMonitor = function() return 0 end

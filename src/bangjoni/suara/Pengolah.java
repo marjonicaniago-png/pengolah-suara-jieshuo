@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.10";
+    public static final String VERSI = "3.13";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -38,6 +38,8 @@ public class Pengolah {
     private boolean duaMik = false; // mode dua mikrofon (percobaan, butuh stereo)
     private boolean monitor = false; // dengar langsung lewat earphone
     private double kunciDbManual = Double.NaN; // batas pengunci hasil kalibrasi
+    private int jarak = 0;          // jarak suara masuk: 0 longgar, 1 sedang, 2 dekat, 3 sangat dekat
+    private boolean suaraOrang = false; // utamakan suara manusia
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fDengung2, fBass, fTreble, fDesis, fJelasCut, fJelasBoost;
@@ -59,6 +61,12 @@ public class Pengolah {
     private int gHold = 0, gHoldFrame;
     private double gLantaiAuto = -1, gBelajar = 0, gNaik, gMargin;
     private long gBelajarFrame;
+    private boolean gAktif = false, gAuto = false; // gerbang aktif, dan mode belajar sendiri
+    private double gJarak = 1;      // pengali ambang gerbang dari setelan jarak
+    // Utamakan suara manusia: bandingkan tenaga pita suara dengan pita penuh
+    private Biquad[] voHp, voLp;
+    private double[] voVb, voFb;
+    private double voG = 1;
     // Statistik untuk laporan
     private long bebanNs = 0, frameTotal = 0, frameTutup = 0;
     private short[] monRing;
@@ -87,6 +95,8 @@ public class Pengolah {
         else if ("monitor".equals(kunci)) monitor = nilai != 0;
         else if ("kunciDb".equals(kunci)) kunciDbManual = nilai;
         else if ("kunciKuat".equals(kunci)) kunciKuat = (int) nilai;
+        else if ("jarak".equals(kunci)) jarak = (int) nilai;
+        else if ("suaraorang".equals(kunci)) suaraOrang = nilai != 0;
     }
 
     public void siapkan() {
@@ -147,14 +157,23 @@ public class Pengolah {
             dsMin = desis == 1 ? 0.5 : 0.25;
         }
         dm = (duaMik && ch == 2) ? new DuaMik() : null;
-        if (kunci > 0) {
-            double db = kunci == 1 ? -50 : (kunci == 2 ? -42 : -34);
-            if (!Double.isNaN(kunciDbManual) && kunci != 4) db = kunciDbManual;
+        // Gerbang aktif kalau pengunci dipilih, atau kalau jarak suara masuk diketatkan.
+        gAktif = kunci > 0 || jarak > 0;
+        // Belajar bising sendiri kalau pengunci otomatis, atau jarak dipakai tanpa pengunci.
+        gAuto = kunci == 4 || (kunci == 0 && jarak > 0);
+        if (gAktif) {
+            double db = kunci == 1 ? -50 : (kunci == 3 ? -34 : -42);
+            if (!Double.isNaN(kunciDbManual) && kunci != 4 && kunci != 0) db = kunciDbManual;
             // Mode dua mikrofon sudah meredam suara jauh: pengunci dilonggarkan 6 dB
             if (duaMik && ch == 2) db -= 6;
             gThr = Math.pow(10, db / 10.0);
-            double redam = kunciKuat <= 1 ? -10 : (kunciKuat == 2 ? -18 : -25);
+            double redam;
+            if (kunci > 0) redam = kunciKuat <= 1 ? -10 : (kunciKuat == 2 ? -18 : -25);
+            else redam = jarak >= 3 ? -25 : (jarak == 2 ? -20 : -15);
             gLantai = Math.pow(10, redam / 20.0);
+            // Setelan jarak: makin ketat, ambang gerbang makin tinggi (suara harus makin dekat/keras)
+            double jarakDb = jarak == 1 ? 5 : (jarak == 2 ? 10 : (jarak == 3 ? 15 : 0));
+            gJarak = Math.pow(10, jarakDb / 10.0);
             // Pengunci otomatis: belajar bising 2 detik pertama, lalu terus menyesuaikan
             gLantaiAuto = -1;
             gBelajar = 0;
@@ -169,6 +188,23 @@ public class Pengolah {
             gEnv = 0;
             gGain = 1;
             gHold = 0;
+        }
+        // Utamakan suara manusia: siapkan pita suara 150..3400 Hz untuk tiap saluran
+        if (suaraOrang) {
+            voHp = new Biquad[ch];
+            voLp = new Biquad[ch];
+            voVb = new double[ch];
+            voFb = new double[ch];
+            for (int c = 0; c < ch; c++) {
+                voHp[c] = Biquad.highPass(sr, 150, 0.707);
+                voLp[c] = Biquad.lowPass(sr, 3400, 0.707);
+                voVb[c] = 0;
+                voFb[c] = 0;
+            }
+            voG = 1;
+        } else {
+            voHp = null;
+            voLp = null;
         }
         bebanNs = 0;
         frameTotal = 0;
@@ -247,12 +283,12 @@ public class Pengolah {
             }
             if (chP < ch) y[1] = y[0];
 
-            // Pengunci suara dekat: suara pelan (jauh) diredam
-            if (kunci > 0) {
+            // Pengunci suara dekat / jarak suara masuk: suara pelan (jauh) diredam
+            if (gAktif) {
                 double m = 0;
                 for (int c = 0; c < ch; c++) m = Math.max(m, y[c] * y[c]);
                 gEnv += (m > gEnv ? gAtt : gRel) * (m - gEnv);
-                if (kunci == 4) {
+                if (gAuto) {
                     if (frameTotal + f < gBelajarFrame) {
                         gBelajar += gEnv;
                         gLantaiAuto = gBelajar / (frameTotal + f + 1);
@@ -265,13 +301,33 @@ public class Pengolah {
                     if (batas > 1e-3) batas = 1e-3;   // -30 dB
                     gThr = batas;
                 }
-                boolean buka = gEnv > gThr;
+                // Setelan jarak mengetatkan ambang: suara harus lebih dekat/keras untuk masuk
+                boolean buka = gEnv > gThr * gJarak;
                 if (buka) gHold = gHoldFrame;
                 else if (gHold > 0) gHold--;
                 double target = (buka || gHold > 0) ? 1 : gLantai;
                 gGain += (target > gGain ? gBuka : gTutup) * (target - gGain);
                 if (target < 1) frameTutup++;
                 for (int c = 0; c < ch; c++) y[c] *= gGain;
+            }
+
+            // Utamakan suara manusia: redam lembut bingkai yang didominasi non-suara
+            if (voHp != null) {
+                double vb = 0, fb = 0;
+                for (int c = 0; c < ch; c++) {
+                    double full = y[c];
+                    double band = voLp[c].proses(voHp[c].proses(full));
+                    voVb[c] = voVb[c] * 0.999 + band * band * 0.001;
+                    voFb[c] = voFb[c] * 0.999 + full * full * 0.001;
+                    vb += voVb[c];
+                    fb += voFb[c];
+                }
+                double ratio = vb / (fb + 1e-12);
+                double want = (ratio - 0.15) / (0.55 - 0.15);
+                if (want < 0) want = 0; else if (want > 1) want = 1;
+                want = 0.4 + 0.6 * want; // paling dalam -8 dB, jangan sampai merusak suara
+                voG += (want < voG ? 0.0008 : 0.0003) * (want - voG);
+                for (int c = 0; c < ch; c++) y[c] *= voG;
             }
 
             for (int c = 0; c < ch; c++) {
@@ -821,13 +877,18 @@ public class Pengolah {
         private double pascaOlah(double y) {
             if (fBoom != null) { y = fBoom.proses(y); y = fPres.proses(y); y = fTop.proses(y); }
             if (ratakan) {
+                // Samakan kekerasan ke sasaran RMS (~ -17 dBFS): bagian pelan diangkat,
+                // bagian keras ditahan, hening tidak dipompa. Limiter menjaga puncak.
                 double a = Math.abs(y);
-                lvEnv = a > lvEnv ? a : lvEnv * 0.99993 + a * 0.00007;
-                double want = lvEnv > 1e-4 ? 0.22 / lvEnv : 1.0;
-                if (want > 3.0) want = 3.0; else if (want < 0.6) want = 0.6;
-                lvG += (want - lvG) * 0.00003;
+                lvEnv = lvEnv * 0.9995 + a * a * 0.0005; // RMS lambat (~0,4 detik)
+                double rms = Math.sqrt(lvEnv);
+                if (rms > 0.01) { // hanya menyesuaikan saat ada suara (> -40 dB)
+                    double want = 0.14 / rms;
+                    if (want > 6.0) want = 6.0; else if (want < 0.5) want = 0.5;
+                    lvG += (want < lvG ? 0.0008 : 0.00005) * (want - lvG);
+                }
                 y *= lvG;
-                if (y > 0.97) y = 0.97; else if (y < -0.97) y = -0.97;
+                if (y > 0.95) y = 0.95; else if (y < -0.95) y = -0.95;
             }
             return y;
         }
