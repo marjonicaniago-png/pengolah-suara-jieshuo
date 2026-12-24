@@ -217,7 +217,8 @@ local function lingkungan()
   local function daftarJava(t) return { size = function() return #t end, get = function(i) return t[i + 1] end, _t = t } end
   M.earphone = nil
   E.AudioManager = { GET_DEVICES_INPUTS = 1, GET_DEVICES_OUTPUTS = 2, MODE_IN_CALL = 2, MODE_RINGTONE = 1,
-    MODE_IN_COMMUNICATION = 3, PROPERTY_OUTPUT_SAMPLE_RATE = "rate" }
+    MODE_IN_COMMUNICATION = 3, PROPERTY_OUTPUT_SAMPLE_RATE = "rate", PROPERTY_OUTPUT_FRAMES_PER_BUFFER = "fpb" }
+  E.AudioEffect = { queryEffects = function() return { _arr = { { name = "NoiseSuppressor" }, { name = "AcousticEchoCanceler" } } } end }
   E.AudioDeviceInfo = { TYPE_WIRED_HEADSET = 3, TYPE_USB_DEVICE = 11, TYPE_USB_HEADSET = 22, TYPE_BUILTIN_MIC = 15 }
   local function perangkat(tipe, alamat) return { getType = function() return tipe end, getAddress = function() return alamat end } end
   local audioManager = {
@@ -232,6 +233,7 @@ local function lingkungan()
     getRingerMode = function() return M.modeDering or 2 end,
     getProperty = function(k) if k == "rate" then return "48000" end return "true" end,
     getActiveRecordingConfigurations = function() return daftarJava({}) end,
+    isBluetoothScoAvailableOffCall = function() return true end,
   }
   local powerManager = {
     newWakeLock = function() return { acquire = function() end, isHeld = function() return true end, release = function() end } end,
@@ -460,6 +462,7 @@ local function lingkungan()
           { __call = function() return { setData = function() end, putExtra = function() end, addFlags = function() end } end })
       end
       if n == "android.net.Uri" then return { parse = function(x) return x end } end
+      if n == "android.media.audiofx.AudioEffect" then return E.AudioEffect end
       error("bindClass tidak dikenal: " .. n)
     end,
     astable = function(x) return x._arr or x end,
@@ -485,7 +488,8 @@ local function lingkungan()
     getCodeCacheDir = function() return File("/data/jieshuo/code_cache") end,
     getClassLoader = function() return "induk" end,
     getPackageName = function() return "com.nirenr.talkman" end,
-    getPackageManager = function() return { getPackageInfo = function() return { versionName = "20261008" } end } end,
+    getPackageManager = function() return { getPackageInfo = function() return { versionName = "20261008" } end,
+      hasSystemFeature = function(f) return f == "android.hardware.audio.low_latency" end } end,
     checkSelfPermission = function(izin)
       if izin:find("LOCATION") and M.tanpaIzinLokasi then return -1 end
       return 0
