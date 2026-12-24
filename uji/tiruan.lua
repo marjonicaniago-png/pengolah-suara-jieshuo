@@ -371,7 +371,7 @@ local function lingkungan()
         p._loader = id
         p.atur = function(k, v) M.aturTerakhir = M.aturTerakhir or {}; M.aturTerakhir[k] = v end
         p.siapkan = function() end
-        p.versi = function() return "3.3" end
+        p.versi = function() return "3.10" end
         p.proses = function() end
         p.jadikanMono = function(b, n) return n // 2 end
         p.ambilMonitor = function() return 0 end
