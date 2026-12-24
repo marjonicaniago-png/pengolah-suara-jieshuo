@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.8";
+    public static final String VERSI = "3.10";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -338,14 +338,16 @@ public class Pengolah {
     }
 
     /** Membuat pembersih dalam (penghilang bising offline) untuk hasil rapi.
-     *  deru: 0 tidak ada, 1 ringan, 2 kuat — seberapa keras nada rendah (deru mesin) dibuang. */
-    public PembersihDalam buatPembersih(int srp, int bising, int deru) {
+     *  deru: 0 tidak ada, 1 ringan, 2 kuat — seberapa keras nada rendah (deru mesin) dibuang.
+     *  jelas: 0 mati, 1 sedang, 2 kuat — olahan kejelasan mik jepit (potong boomy + angkat presence + tahan nada atas).
+     *  ratakan: 0/1 — ratakan volume lembut. */
+    public PembersihDalam buatPembersih(int srp, int bising, int deru, int jelas, int ratakan) {
         double a, l;
         if (bising <= 0) { a = 1.1; l = 0.28; }
         else if (bising == 1) { a = 1.3; l = 0.20; }
         else if (bising == 2) { a = 1.6; l = 0.12; }
         else { a = 2.0; l = 0.07; }
-        return new PembersihDalam(srp, a, l, deru);
+        return new PembersihDalam(srp, a, l, deru, jelas, ratakan);
     }
 
     /** Mengubah data stereo menjadi mono di tempat. Mengembalikan jumlah byte baru. */
@@ -681,15 +683,29 @@ public class Pengolah {
         final FFT fft = new FFT(N);
         final double alpha, lantai, bias = 1.3;
         final double binHz, fFull, fPass, loBandHi, loFloorMul;
+        // EQ kejelasan mik jepit + leveler lembut
+        Biquad fBoom, fPres, fTop;
+        final boolean ratakan;
+        double lvEnv = 0, lvG = 1.0;
         int pos = 0, vCount = 0, uPos = 0;
         long frame = 0;
         short[] outQ = new short[N * 4];
         int qHead = 0, qTail = 0;
 
-        PembersihDalam(int sr, double alpha, double lantai, int deru) {
+        PembersihDalam(int sr, double alpha, double lantai, int deru, int jelas, int rata) {
             this.alpha = alpha;
             this.lantai = lantai;
             this.binHz = (double) sr / N;
+            this.ratakan = rata != 0;
+            if (jelas >= 2) {
+                fBoom = Biquad.peaking(sr, 280, 0.7, -8);
+                fPres = Biquad.peaking(sr, 3200, 1.0, 6);
+                fTop = Biquad.highShelf(sr, 6500, -5);
+            } else if (jelas == 1) {
+                fBoom = Biquad.peaking(sr, 280, 0.7, -6);
+                fPres = Biquad.peaking(sr, 3200, 1.0, 4);
+                fTop = Biquad.highShelf(sr, 6500, -4);
+            }
             // Pemotong nada rendah (deru mesin) + penekanan ekstra pita rendah
             if (deru >= 2) { fFull = 100; fPass = 175; loBandHi = 320; loFloorMul = 0.45; }
             else if (deru == 1) { fFull = 60; fPass = 110; loBandHi = 260; loFloorMul = 0.65; }
@@ -796,9 +812,24 @@ public class Pengolah {
             System.arraycopy(ola, H, ola, 0, N - H);
             for (int i = N - H; i < N; i++) ola[i] = 0;
             for (int i = 0; i < N; i++) ola[i] += re[i] * win[i];
-            for (int i = 0; i < H; i++) pushOut(ola[i]);
+            for (int i = 0; i < H; i++) pushOut(pascaOlah(ola[i]));
             System.arraycopy(inBuf, H, inBuf, 0, N - H);
             frame++;
+        }
+
+        // EQ kejelasan + leveler lembut, dijalankan pada tiap cuplikan keluaran
+        private double pascaOlah(double y) {
+            if (fBoom != null) { y = fBoom.proses(y); y = fPres.proses(y); y = fTop.proses(y); }
+            if (ratakan) {
+                double a = Math.abs(y);
+                lvEnv = a > lvEnv ? a : lvEnv * 0.99993 + a * 0.00007;
+                double want = lvEnv > 1e-4 ? 0.22 / lvEnv : 1.0;
+                if (want > 3.0) want = 3.0; else if (want < 0.6) want = 0.6;
+                lvG += (want - lvG) * 0.00003;
+                y *= lvG;
+                if (y > 0.97) y = 0.97; else if (y < -0.97) y = -0.97;
+            }
+            return y;
         }
     }
 
