@@ -156,7 +156,14 @@ periksa(isiLog():find("Selesai rekaman nomor 2", 1, true), "Berhenti dan simpan 
 -- ===== Skenario 5c: tawaran merapikan muncul, lalu rekaman dibersihkan =====
 local dRapi = dialogTampil()
 periksa(dRapi and dRapi._judul and dRapi._judul:find("Rapikan rekaman ini"), "Tawaran merapikan muncul setelah rekaman tersimpan")
-pilihItem(dRapi, 1) -- Ya, rapikan sekarang
+-- Dengar dulu rekamannya: muncul dialog putar, lalu tawaran rapikan muncul lagi
+pilihItem(dRapi, 1)
+local dPutar = dialogTampil()
+periksa(dPutar and dPutar._judul and dPutar._judul:find("Memutar rekaman"), "Dengar dulu memutar rekaman sebelum dibersihkan")
+M.majukan(8000) -- biarkan pemutaran selesai sendiri
+local dRapi2 = dialogTampil()
+periksa(dRapi2 and dRapi2._judul and dRapi2._judul:find("Rapikan rekaman ini"), "Setelah mendengar, tawaran rapikan muncul lagi")
+pilihItem(dRapi2, 2) -- Ya, rapikan sekarang (item 1 kini "Dengar dulu")
 M.majukan(10000)
 local adaBersih = false
 for k in pairs(M.fs) do if k:find(" bersih%.m4a$") then adaBersih = true end end
