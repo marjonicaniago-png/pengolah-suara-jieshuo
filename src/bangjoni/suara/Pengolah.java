@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.13";
+    public static final String VERSI = "3.14";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -67,6 +67,12 @@ public class Pengolah {
     private Biquad[] voHp, voLp;
     private double[] voVb, voFb;
     private double voG = 1;
+    // Profil bunyi untuk catatan: ukur bising (bingkai sunyi) dan suara (bingkai keras)
+    private Biquad profLo, profHi, profMidHp, profMidLp;
+    private double profFloor = 1e-6;
+    private double profLoQ = 0, profMidQ = 0, profHiQ = 0, profNQ = 0;
+    private double profSumL = 0, profNL = 0;
+    private double profQe = 0, profQe2 = 0; // untuk ukur "berubah" vs "tetap"
     // Statistik untuk laporan
     private long bebanNs = 0, frameTotal = 0, frameTutup = 0;
     private short[] monRing;
@@ -219,6 +225,14 @@ public class Pengolah {
             if (imbangDb > 0) gainKiri = Math.pow(10, -imbangDb / 20.0);
             if (imbangDb < 0) gainKanan = Math.pow(10, imbangDb / 20.0);
         }
+        // Profil bunyi: pemilah pita rendah/tengah/tinggi untuk mengenali jenis bunyi
+        profLo = Biquad.lowPass(sr, 250, 0.707);
+        profHi = Biquad.highPass(sr, 3400, 0.707);
+        profMidHp = Biquad.highPass(sr, 250, 0.707);
+        profMidLp = Biquad.lowPass(sr, 3400, 0.707);
+        profFloor = 1e-6;
+        profLoQ = 0; profMidQ = 0; profHiQ = 0; profNQ = 0;
+        profSumL = 0; profNL = 0; profQe = 0; profQe2 = 0;
         lvA = 1 - Math.exp(-1.0 / (0.050 * sr));
         lvAtt16 = 1 - Math.exp(-16.0 / (0.010 * sr));
         lvRel16 = 1 - Math.exp(-16.0 / (1.000 * sr));
@@ -246,12 +260,30 @@ public class Pengolah {
         for (int f = 0; f < frames; f++) {
             double puncak = 0;
             double energi = 0;
+            double xRaw0 = 0;
             for (int c = 0; c < ch; c++) {
                 int p = idx + 2 * c;
                 double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
+                if (c == 0) xRaw0 = x; // simpan masukan mentah untuk profil bunyi
                 if (fDengung != null) x = fDengung[c].proses(x);
                 if (fDengung2 != null) x = fDengung2[c].proses(x);
                 y[c] = x;
+            }
+            // Profil bunyi dari masukan mentah: pilah bingkai sunyi (bising) vs keras (suara)
+            {
+                double lo = profLo.proses(xRaw0), hi = profHi.proses(xRaw0);
+                double mid = profMidLp.proses(profMidHp.proses(xRaw0));
+                double eLo = lo * lo, eHi = hi * hi, eMid = mid * mid, eTot = xRaw0 * xRaw0;
+                // lantai bising: pengikut minimum yang naik perlahan
+                if (eTot < profFloor) profFloor += 0.01 * (eTot - profFloor);
+                else profFloor *= 1.0000115; // naik ~0,3 dB/detik di 48k
+                if (profFloor < 1e-9) profFloor = 1e-9;
+                if (eTot < profFloor * 4) {            // bingkai sunyi: ini bising
+                    profLoQ += eLo; profMidQ += eMid; profHiQ += eHi; profNQ++;
+                    profQe += eTot; profQe2 += eTot * eTot;
+                } else if (eTot > profFloor * 32) {    // bingkai keras: ini suara
+                    profSumL += eTot; profNL++;
+                }
             }
             if (dm != null) {
                 double m = dm.proses(y[0], y[1]);
@@ -462,6 +494,23 @@ public class Pengolah {
             double t = 0;
             for (PenghilangBising b : nr) t += b.rataDb();
             return t / nr.length;
+        }
+        // Profil bunyi (dari masukan mentah)
+        if ("profil_lantai_db".equals(nama)) return 10 * Math.log10(profFloor + 1e-20);
+        if ("profil_n".equals(nama)) return profNQ;
+        if ("profil_rendah_db".equals(nama)) return profNQ == 0 ? -120 : 10 * Math.log10(profLoQ / profNQ + 1e-20);
+        if ("profil_tengah_db".equals(nama)) return profNQ == 0 ? -120 : 10 * Math.log10(profMidQ / profNQ + 1e-20);
+        if ("profil_tinggi_db".equals(nama)) return profNQ == 0 ? -120 : 10 * Math.log10(profHiQ / profNQ + 1e-20);
+        if ("profil_suara_db".equals(nama)) return profNL == 0 ? -120 : 10 * Math.log10(profSumL / profNL + 1e-20);
+        if ("profil_ubah_db".equals(nama)) {
+            if (profNQ < 2) return 0;
+            double mean = profQe / profNQ;
+            if (mean < 1e-20) return 0;
+            double var = profQe2 / profNQ - mean * mean;
+            if (var < 0) var = 0;
+            double sd = Math.sqrt(var);
+            // 0 dB = sangat tetap; makin besar = makin berubah-ubah (terbatas)
+            return 10 * Math.log10(1 + sd / mean);
         }
         return 0;
     }

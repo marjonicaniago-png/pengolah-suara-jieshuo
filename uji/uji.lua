@@ -169,6 +169,7 @@ local adaBersih = false
 for k in pairs(M.fs) do if k:find(" bersih%.m4a$") then adaBersih = true end end
 periksa(adaBersih, "Hasil rapi bersih.m4a dibuat")
 periksa((M.pembersihDibuat or 0) >= 1, "Mesin pembersih dalam dipakai")
+periksa(isiLog():find("Profil bunyi", 1, true), "Profil bunyi tercatat di log")
 local adaUcapRapi = false
 for _, u in ipairs(M.ucapanTTS) do if u.teks:find("Selesai dirapikan", 1, true) then adaUcapRapi = true end end
 periksa(adaUcapRapi, "Pemberitahuan selesai dirapikan diucapkan")

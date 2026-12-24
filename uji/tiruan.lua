@@ -335,7 +335,7 @@ local function lingkungan()
       if u:find("panduan.txt") then
         local f = io.open("plugin/panduan.txt"); isi = f:read("a"); f:close()
       elseif u:find("versi_plugin") then isi = M.versiPluginJauh or "3.2.3"
-      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "13"
+      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "14"
       elseif u:find("pengolah.dex") then isi = string.rep("D", 15000) end
       local habis = false
       return {
@@ -371,14 +371,24 @@ local function lingkungan()
         p._loader = id
         p.atur = function(k, v) M.aturTerakhir = M.aturTerakhir or {}; M.aturTerakhir[k] = v end
         p.siapkan = function() end
-        p.versi = function() return "3.13" end
+        p.versi = function() return "3.14" end
         p.proses = function() end
         p.jadikanMono = function(b, n) return n // 2 end
         p.ambilMonitor = function() return 0 end
         p.kosongkanMonitor = function() end
         p.mulaiSelesai = function() end
         p.ambilSisa = function() return 0 end
-        p.stat = function(k) if k == "detik" then return 10 end return 1 end
+        p.stat = function(k)
+          if k == "detik" then return 10 end
+          if k == "profil_n" then return 300 end
+          if k == "profil_lantai_db" then return -58 end
+          if k == "profil_rendah_db" then return -40 end
+          if k == "profil_tengah_db" then return -44 end
+          if k == "profil_tinggi_db" then return -60 end
+          if k == "profil_suara_db" then return -24 end
+          if k == "profil_ubah_db" then return 6 end
+          return 1
+        end
         p.rmsDb = function() return -50 end
         p.bandDb = function(buf, n, sr, ch, lo, hi)
           return ({ [20] = -45, [80] = -30, [1500] = -50, [160] = -20, [2000] = -40 })[lo] or -50
