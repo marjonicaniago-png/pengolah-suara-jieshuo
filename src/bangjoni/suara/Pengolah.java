@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.14";
+    public static final String VERSI = "3.15";
 
     // ---------------- Pengaturan ----------------
     private int sr = 48000;
@@ -438,6 +438,13 @@ public class Pengolah {
         return new PembersihDalam(srp, a, l, deru, jelas, ratakan);
     }
 
+    /** Buffer salin langsung (tanpa olah), untuk transcode Opus ke M4A saat berbagi. */
+    public PembersihDalam buatLewat(int srp) {
+        PembersihDalam p = new PembersihDalam(srp, 1.1, 0.28, 0, 0, 0);
+        p.lewat = true;
+        return p;
+    }
+
     /** Mengubah data stereo menjadi mono di tempat. Mengembalikan jumlah byte baru. */
     public int jadikanMono(byte[] d, int n) {
         int frames = n / 4;
@@ -791,6 +798,7 @@ public class Pengolah {
         // EQ kejelasan mik jepit + leveler lembut
         Biquad fBoom, fPres, fTop;
         final boolean ratakan;
+        boolean lewat = false; // mode salin langsung (tanpa olah), untuk transcode ke M4A
         double lvEnv = 0, lvG = 1.0;
         int pos = 0, vCount = 0, uPos = 0;
         long frame = 0;
@@ -825,6 +833,12 @@ public class Pengolah {
         /** Masukkan PCM 16 bit mono (n byte). */
         public void masuk(byte[] d, int n) {
             int frames = n / 2;
+            if (lewat) { // salin langsung, tanpa pengolahan
+                for (int f = 0; f < frames; f++) {
+                    pushOut((short) ((d[2 * f] & 0xFF) | (d[2 * f + 1] << 8)) / 32768.0);
+                }
+                return;
+            }
             for (int f = 0; f < frames; f++) {
                 double x = (short) ((d[2 * f] & 0xFF) | (d[2 * f + 1] << 8)) / 32768.0;
                 inBuf[N - H + pos] = x;
@@ -835,6 +849,7 @@ public class Pengolah {
 
         /** Dipanggil setelah semua masukan selesai, untuk mengeluarkan ekor. */
         public void tutup() {
+            if (lewat) return;
             for (int t = 0; t < N; t++) {
                 inBuf[N - H + pos] = 0;
                 pos++;

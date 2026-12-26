@@ -173,10 +173,15 @@ periksa(isiLog():find("Profil bunyi", 1, true), "Profil bunyi tercatat di log")
 local adaUcapRapi = false
 for _, u in ipairs(M.ucapanTTS) do if u.teks:find("Selesai dirapikan", 1, true) then adaUcapRapi = true end end
 periksa(adaUcapRapi, "Pemberitahuan selesai dirapikan diucapkan")
--- Setelah bersih, muncul tawaran bagikan; tutup saja (pilih Tidak)
+-- Setelah bersih, muncul tawaran bagikan; pilih Ya, bagikan (hasil M4A dibagikan langsung)
 local dBagi = dialogTampil()
 periksa(dBagi and dBagi._judul and dBagi._judul:find("Bagikan hasil"), "Muncul tawaran bagikan setelah hasil bersih")
-pilihItem(dBagi, 2)
+M.dibagikan = nil
+M.lewatDibuat = 0
+pilihItem(dBagi, 1)
+M.majukan(1000)
+periksa(M.dibagikan and tostring(M.dibagikan):find("%.m4a$"), "Hasil bersih M4A dibagikan langsung")
+periksa((M.lewatDibuat or 0) == 0, "M4A tidak perlu diubah lagi saat dibagikan")
 
 -- ===== Skenario 6: jalankan dua kali cepat, periksa HP, laporan =====
 jalankanPlugin()

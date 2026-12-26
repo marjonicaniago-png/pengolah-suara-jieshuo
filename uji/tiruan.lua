@@ -337,7 +337,7 @@ local function lingkungan()
       if u:find("panduan.txt") then
         local f = io.open("plugin/panduan.txt"); isi = f:read("a"); f:close()
       elseif u:find("versi_plugin") then isi = M.versiPluginJauh or "3.2.3"
-      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "14"
+      elseif u:find("versi.txt") then isi = M.nomorPengolahJauh or "15"
       elseif u:find("pengolah.dex") then isi = string.rep("D", 15000) end
       local habis = false
       return {
@@ -373,7 +373,7 @@ local function lingkungan()
         p._loader = id
         p.atur = function(k, v) M.aturTerakhir = M.aturTerakhir or {}; M.aturTerakhir[k] = v end
         p.siapkan = function() end
-        p.versi = function() return "3.14" end
+        p.versi = function() return "3.15" end
         p.proses = function() end
         p.jadikanMono = function(b, n) return n // 2 end
         p.ambilMonitor = function() return 0 end
@@ -395,16 +395,23 @@ local function lingkungan()
         p.bandDb = function(buf, n, sr, ch, lo, hi)
           return ({ [20] = -45, [80] = -30, [1500] = -50, [160] = -20, [2000] = -40 })[lo] or -50
         end
-        p.buatPembersih = function(sr, bising, deru, jelas, ratakan)
+        local function bufPend()
           local pend = 0
-          M.pembersihDibuat = (M.pembersihDibuat or 0) + 1
-          M.pembersihDeru = deru
           return {
             masuk = function(d, n) pend = pend + n end,
             ambil = function(out, max) local g = math.min(pend, max); pend = pend - g; return g end,
             tersedia = function() return pend end,
             tutup = function() end,
           }
+        end
+        p.buatPembersih = function(sr, bising, deru, jelas, ratakan)
+          M.pembersihDibuat = (M.pembersihDibuat or 0) + 1
+          M.pembersihDeru = deru
+          return bufPend()
+        end
+        p.buatLewat = function(sr)
+          M.lewatDibuat = (M.lewatDibuat or 0) + 1
+          return bufPend()
         end
         return p
       end }
@@ -506,7 +513,7 @@ local function lingkungan()
     end,
     playSoundGestureBegin = function() M.bunyi[#M.bunyi + 1] = { "mulai", M.jam }; catat("Bunyi tanda mulai") end,
     playSoundGestureEnd = function() catat("Bunyi tanda selesai") end,
-    shareFile = function() end, click = function() end, startActivity = function() catat("Aplikasi email dibuka") end,
+    shareFile = function(p) M.dibagikan = p end, click = function() end, startActivity = function() catat("Aplikasi email dibuka") end,
   }
   E.import = function() end
   E.require = function() end
