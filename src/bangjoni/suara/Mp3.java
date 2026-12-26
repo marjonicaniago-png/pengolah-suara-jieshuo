@@ -114,14 +114,16 @@ public final class Mp3 {
                 sisa -= baca;
                 int ns = baca / (2 * channels);
                 if (ns <= 0) { return flushAkhir(); }
+                // LAME float encodeBuffer mengharapkan nilai sampel digeser 16 bit (nilai16 * 65536),
+                // lihat Lame.encodeBuffer yang mengalikan 1/65536 dan "internal expects +/- 32768".
                 if (channels == 2) {
                     for (int i = 0; i < ns; i++) {
-                        kiri[i] = (short) ((raw[4 * i] & 0xFF) | (raw[4 * i + 1] << 8));
-                        kanan[i] = (short) ((raw[4 * i + 2] & 0xFF) | (raw[4 * i + 3] << 8));
+                        kiri[i] = (short) ((raw[4 * i] & 0xFF) | (raw[4 * i + 1] << 8)) * 65536.0f;
+                        kanan[i] = (short) ((raw[4 * i + 2] & 0xFF) | (raw[4 * i + 3] << 8)) * 65536.0f;
                     }
                 } else {
                     for (int i = 0; i < ns; i++) {
-                        short s = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8));
+                        float s = (short) ((raw[2 * i] & 0xFF) | (raw[2 * i + 1] << 8)) * 65536.0f;
                         kiri[i] = s; kanan[i] = s;
                     }
                 }
