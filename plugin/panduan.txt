@@ -1,15 +1,28 @@
 ## Tentang plugin
-Perekam Suara Jieshuo adalah plugin perekam suara untuk pembaca layar Jieshuo, dirancang supaya pengguna tunanetra bisa merekam kajian, ceramah, wawancara, dan nasyid dengan mutu tinggi tanpa perlu melihat layar.
+Perekam Suara Jieshuo adalah plugin perekam suara untuk pembaca layar Jieshuo, dibuat supaya pengguna tunanetra bisa merekam kajian, ceramah, wawancara, nasyid, dan tutorial dengan mutu tinggi tanpa perlu melihat layar.
 
 Fitur utama:
-- Mulai merekam cukup dengan menjalankan plugin sekali. Pemberitahuan diucapkan dulu, baru rekaman dimulai, jadi suara pemberitahuan tidak ikut terekam.
-- Menu kontrol saat merekam: lanjutkan, berhenti dan simpan, tandai bagian penting, durasi, jeda, batalkan, dan pengaturan. Rekaman langsung dijeda saat menu dibuka.
-- Pengolah suara: penghilang bising cerdas, penyaring dengung dan angin, bass, treble, pengurang desis, penyamaan volume, penguat digital, pembatas anti pecah, serta fade masuk dan keluar.
-- Pengunci suara dekat dengan kalibrasi, dan mode dua mikrofon, untuk meredam suara yang jauh.
-- Dengar langsung lewat earphone kabel atau Bluetooth selama merekam.
-- Suara pemberitahuan yang bisa diatur: mesin TTS, jenis suara, kecepatan, nada, volume, dan jalur volume.
-- Pengaman: peringatan suara terlalu pelan atau keras, deteksi mikrofon bisu atau dibungkam, jeda otomatis saat telepon, tetap merekam saat layar mati, dan rekaman diselamatkan kalau HP mati mendadak.
+- Mulai merekam dari layar pengaturan, cukup ketuk Mulai rekam. Pemberitahuan diucapkan dulu, baru rekaman dimulai, jadi suara pemberitahuan tidak ikut terekam.
+- Menu saat merekam: lanjutkan, berhenti dan simpan, tandai bagian penting, lihat durasi, batalkan, dan tutup sambil tetap dijeda. Rekaman langsung dijeda begitu menu dibuka.
+- Skenario rekam siap pakai: Kajian, Wawancara, Tutorial, dan Nasyid. Sekali pilih, semua setelan disesuaikan.
+- Pengolah suara: penghilang bising cerdas, penyaring dengung dan angin, penjernih, pengurang desis, bass, treble, penyamaan volume, penguat digital, pembatas anti pecah, dan fade.
+- Mode air atau kerumunan: pengurang bising lebar yang belajar bentuk suara air lalu menguranginya terus-menerus.
+- Penyaring neural saat merekam: pembersih pintar untuk bising tetap seperti kipas dan dengung.
+- Pengunci suara dekat dengan kalibrasi 15 detik yang juga menyetel banyak pengaturan lain secara otomatis.
+- Perata volume otomatis AGC V2, kalau HP mendukung.
+- Format MP3, M4A, Opus, dan WAV.
+- Dengar langsung lewat earphone kabel, USB, atau Bluetooth selama merekam, dengan pilihan jeda pendek.
+- Tampilan pengaturan dengan ikon dan warna untuk teman low vision, tapi ikonnya tidak dibacakan pembaca layar.
+- Pengaman: peringatan suara terlalu pelan atau keras, deteksi mikrofon bisu, jeda otomatis saat telepon, tetap merekam saat layar mati, dan rekaman diselamatkan kalau HP mati mendadak.
 - Laporan lengkap ke email pembuat, dan pembaruan otomatis dari GitHub.
+
+## Ikon, warna, dan tampilan pengaturan
+Semua pengaturan ada dalam satu halaman. Di paling atas ada tombol Mulai rekam, lalu delapan menu yang bisa dibuka dan ditutup di tempat: Sumber Audio, Karakter Suara, Pengendalian Kebisingan, Jarak dan Arah, Dinamika Suara, Perekaman, Hasil dan Berbagi, serta Profil dan Sistem.
+
+- Ketuk nama menu untuk membukanya. Kalau Anda membuka menu lain, menu sebelumnya menutup sendiri, jadi daftar tidak kepanjangan. Begitu menu dibuka, kursor pembaca layar langsung pindah ke item pertama di dalamnya.
+- Tombol Simpan dan tutup selalu ada di bagian bawah halaman.
+- Mode tampilan bisa diganti antara Sederhana dan Lanjutan lewat tombol di atas. Sederhana hanya menampilkan menu yang paling sering dipakai; Lanjutan menampilkan semuanya.
+- Tiap baris punya ikon di kiri dan tulisan di kanan, dan tiap kelompok menu punya warna sendiri, supaya teman low vision cepat mengenali. Ikon ini sengaja ditandai supaya pembaca layar tidak membacanya; yang dibacakan hanya tulisannya.
 
 ## Memasang dan persiapan pertama
 Cukup pasang main.lua sekali. Setelah itu plugin memperbarui dirinya sendiri dari GitHub.
@@ -17,197 +30,201 @@ Cukup pasang main.lua sekali. Setelah itu plugin memperbarui dirinya sendiri dar
 1. Buat plugin baru di Jieshuo, lalu isi main.lua dengan skrip Perekam Suara Jieshuo.
 2. Pastikan Jieshuo punya izin mikrofon dan izin mengakses semua file.
 3. Kecualikan Jieshuo dari pengoptimalan baterai, supaya rekaman panjang tidak dihentikan Android saat layar mati. Plugin memeriksa hal ini lewat tombol Periksa kemampuan HP.
-4. Nyalakan internet saat pertama kali merekam. Plugin mengunduh pengolah suara secara otomatis, sekitar 15 KB. Setelah itu, internet hanya dipakai untuk memeriksa pembaruan sekali sehari.
+4. Nyalakan internet saat pertama kali memakai. Plugin mengunduh pengolah suara secara otomatis, kira-kira setengah megabita. Setelah itu internet hanya dipakai untuk memeriksa pembaruan sekali sehari.
 5. Jalankan plugin pertama kali. Layar pengaturan terbuka sendiri. Atur seperlunya, lalu ketuk Simpan dan tutup.
-6. Disarankan: lakukan Tes bandingkan dan Kalibrasi di tempat Anda biasa merekam.
+6. Disarankan: lakukan Kalibrasi di tempat Anda biasa merekam, dan Tes bandingkan untuk mendengar hasil olahannya.
 
 ## Cara pakai dasar
-Satu cara menjalankan plugin punya tiga arti, tergantung keadaan saat itu.
+Menjalankan plugin punya arti berbeda tergantung keadaan saat itu.
 
-1. Tidak sedang merekam: jalankan plugin sekali untuk mulai merekam. Sekitar sepertiga detik kemudian terdengar "Mulai merekam". Setelah ucapan selesai, terdengar bunyi tanda dan getar. Saat itulah rekaman benar-benar dimulai.
-2. Sedang merekam: jalankan plugin sekali untuk membuka menu kontrol. Rekaman langsung dijeda pada detik itu, supaya suara pembaca layar saat memilih menu tidak ikut terekam.
-3. Jalankan dua kali cepat, dalam 2 detik: membuka pengaturan. Rekaman yang baru dimulai otomatis dibatalkan dan dihapus, lalu layar pengaturan terbuka.
+1. Tidak sedang merekam: jalankan plugin, layar pengaturan terbuka. Ketuk Mulai rekam sekarang di paling atas. Pemberitahuan diucapkan, lalu terdengar bunyi tanda dan getar. Saat itulah rekaman benar-benar dimulai.
+2. Sedang merekam: jalankan plugin untuk membuka menu saat merekam. Rekaman langsung dijeda pada detik itu, supaya suara pembaca layar saat memilih menu tidak ikut terekam.
+3. Ada rekaman yang sedang dijeda: jalankan plugin, menu saat merekam langsung muncul lagi dengan Lanjutkan rekaman di urutan paling atas.
 
-Untuk berhenti dan menyimpan: jalankan plugin, lalu pilih Berhenti dan simpan. Plugin membacakan durasi dan ukuran file, misalnya "Rekaman selesai, 45 menit, 20 MB".
+Untuk berhenti dan menyimpan: jalankan plugin saat merekam, lalu pilih Berhenti dan simpan. Plugin membacakan durasi dan ukuran file.
 
 Kalau fokus Jieshuo sedang berada di kolom ketik, menjalankan plugin membuka menu tool audio Jieshuo, bukan perekam.
 
-## Menu kontrol saat merekam
+## Menu saat merekam dan melanjutkan
 Menu ini muncul setiap kali plugin dijalankan saat merekam. Rekaman sudah dijeda sebelum Anda memilih. Judul menu menyebut di detik ke berapa rekaman dijeda.
 
-1. Lanjutkan rekaman. Terdengar "Dilanjutkan". Rekaman baru berjalan lagi setelah ucapan itu selesai.
+1. Lanjutkan rekaman. Rekaman berjalan lagi setelah ucapan selesai.
 2. Berhenti dan simpan. Rekaman disimpan. Bagian setelah jeda tidak ikut tersimpan.
-3. Tandai bagian penting, lalu lanjutkan. Menandai detik saat plugin dijalankan, misalnya saat ustadz membahas poin utama. Rekaman otomatis lanjut. Semua tanda disimpan ke file teks di samping rekaman.
+3. Tandai bagian penting, lalu lanjutkan. Menandai detik saat plugin dijalankan, lalu rekaman otomatis lanjut. Semua tanda disimpan ke file teks di samping rekaman.
 4. Berapa lama sudah merekam, lalu lanjutkan. Durasi dan jumlah tanda dibacakan, lalu rekaman otomatis lanjut.
-5. Tetap dijeda, misalnya saat azan. Rekaman tetap berhenti sementara. Setiap 5 menit plugin mengingatkan bahwa rekaman masih dijeda.
-6. Batalkan dan hapus rekaman. Ada pertanyaan konfirmasi dulu. Pilih "Tidak, kembali ke menu" kalau tidak jadi.
-7. Pengaturan. Rekaman tetap dijeda, dan perubahan berlaku untuk rekaman berikutnya.
+5. Batalkan dan hapus rekaman. Ada pertanyaan konfirmasi dulu.
+6. Tutup, tetap dijeda. Menu ditutup, rekaman tetap terjeda diam-diam di latar. Jalankan ekstensi lagi kapan saja untuk melanjutkan; menu ini akan muncul lagi dengan Lanjutkan rekaman di atas.
 
-Kalau menu ditutup tanpa memilih, rekaman tetap dijeda supaya aman. Setelah 1 menit plugin mengingatkan: "Rekaman masih dijeda. Jalankan plugin untuk melanjutkan."
+Catatan: selama dijeda dan ditutup, rekaman tetap aman selama plugin masih ada di ingatan HP. Kalau HP menutup plugin karena kehabisan memori setelah dijeda terlalu lama, bagian yang sudah terekam tetap tersimpan, tapi mungkin tidak bisa disambung ke file yang sama. Jadi jangan dijeda berjam-jam.
 
-## Pengaturan bagian perekaman
-Bagian ini menentukan format file, mutu, dan mikrofon yang dipakai.
+## Skenario rekam
+Skenario adalah paket cepat di menu Sumber Audio. Sekali pilih, ia menyetel sumber mikrofon, pengunci, jarak, dan gaya suara sekaligus untuk satu keperluan.
 
-Format dan perkiraan ukuran file per menit untuk rekaman mono. Stereo kira-kira dua kali lipat.
-- M4A: Hemat 0,5 MB, Normal 1 MB, Tinggi 1,4 MB. Paling umum, bisa diputar di semua HP dan WhatsApp.
+- Bebas: pakai setelan Anda sendiri, tidak mengubah apa-apa.
+- Kajian: satu mikrofon, jamaah yang agak jauh tetap ditutup supaya fokus ke pembicara.
+- Wawancara: suara dekat dan agak jauh sama-sama masuk, cocok untuk tanya jawab antara pembicara dan penanya.
+- Tutorial: untuk merekam sambil suara TTS HP berbunyi. Peredam gema dan pengunci dimatikan supaya suara TTS dari speaker ikut terekam bersama suara Anda.
+- Nasyid: stereo, tanpa pengunci, untuk nyanyian atau musik.
+
+Catatan tentang tutorial: suara TTS tidak bisa diambil langsung dari dalam HP, jadi caranya TTS keluar lewat speaker lalu ditangkap mikrofon. Pastikan speaker cukup keras dan HP tidak terlalu jauh.
+
+## Format file dan ukuran
+Pilih format di menu Sumber Audio. Perkiraan ukuran per menit:
+
+- M4A: Hemat sekitar 0,5 MB, Normal 1 MB, Tinggi 1,4 MB. Paling umum, bisa diputar di semua HP dan WhatsApp.
 - Opus: Hemat 0,2 MB, Normal 0,4 MB, Tinggi 0,7 MB. Kecil dan jernih untuk suara, cocok untuk kajian panjang.
-- WAV: 5,8 MB, tidak terpengaruh pilihan kualitas. Tanpa kompres, paling jernih, untuk disunting lagi. Satu jam sekitar 350 MB.
+- WAV: sekitar 5,8 MB per menit, tidak terpengaruh pilihan kualitas. Tanpa kompres, paling jernih, untuk disunting lagi.
+- MP3: Hemat sekitar 0,7 MB, Normal 1 MB, Tinggi 1,4 MB. Paling universal, bisa diputar di mana saja.
 
-Mikrofon:
-- Otomatis: memakai mikrofon kabel atau USB kalau tersambung, kalau tidak memakai mikrofon HP. Ini pilihan yang disarankan.
-- Mikrofon bawah: mikrofon di dekat lubang pengisi daya.
-- Mikrofon atas: mikrofon di bagian belakang atau atas HP, lebih jauh dari tangan.
-- Mentah, tanpa olahan HP: suara diambil langsung tanpa olahan bawaan HP, lalu diolah pengolah suara plugin. Hasilnya paling alami. Kalau HP tidak mendukung, plugin memberi tahu dan memakai mikrofon biasa.
+Cara MP3 bekerja: Android tidak punya pembuat MP3 bawaan, jadi rekaman disimpan dulu sebagai WAV lalu diubah ke MP3 di akhir. Anda akan mendengar "Mengubah ke MP3, mohon tunggu sebentar", lalu "Selesai diubah ke MP3". Tunggu sampai kalimat itu, baru file final siap. Untuk rekaman panjang, pengubahan bisa makan satu sampai tiga menit, dan layar tetap bisa dipakai selama itu. Kalau ada yang gagal, file otomatis tetap disimpan sebagai WAV, jadi rekaman tidak pernah hilang.
 
-Saluran: Mono untuk suara satu orang, Stereo untuk suasana atau musik. Mode dua mikrofon otomatis merekam stereo.
+Mikrofon, di menu Sumber Audio:
+- Otomatis: memakai mikrofon kabel atau USB kalau tersambung, kalau tidak memakai mikrofon HP.
+- Mik HP: memaksa memakai mikrofon HP walaupun ada headset tertancap. Berguna kalau mikrofon headset kualitasnya rendah.
+- Mikrofon bawah atau atas, dan Mentah tanpa olahan HP kalau didukung.
 
-Berhenti otomatis: Mati, 30 menit, 1 jam, 2 jam, atau 3 jam.
+Saluran: Mono untuk suara satu orang, Stereo untuk suasana atau musik. Berhenti otomatis: Mati, 30 menit, 1 jam, 2 jam, atau 3 jam.
 
-Efek bawaan HP: Penghilang bising, Penguat suara otomatis, dan Peredam gema bawaan HP. Kalau HP tidak punya salah satunya, plugin memberi tahu sekali, dan rekaman tetap berjalan. Peredam gema bawaan hanya meredam gema dari speaker, bukan gema ruangan.
+## Pengolah suara dan gaya
+Pengolah suara membersihkan suara sebelum disimpan. Semua bekerja hanya kalau Aktifkan pengolah suara dicentang.
 
-## Pengaturan bagian pengolah suara
-Pengolah suara membersihkan dan merapikan suara sebelum disimpan. Semua di bawah ini hanya bekerja kalau Aktifkan pengolah suara dicentang.
-
-Gaya suara mengisi semua pengaturan pengolah sekaligus:
-- Kajian di masjid: bising Sedang, dengung Ringan, bass minus 2, desis Ringan, penyamaan volume menyala. Ini pilihan awal.
-- Ceramah di ruangan kecil: bising Ringan, dengung Ringan, bass normal, desis Ringan, penyamaan volume menyala.
-- Wawancara atau rekaman dekat: seperti ruangan kecil, ditambah treble plus 2 supaya ucapan lebih jelas.
-- Nasyid atau musik: penghilang bising dan pengurang desis mati, bass plus 2, penyamaan volume mati. Sebaiknya saluran Stereo.
-- Atur sendiri: otomatis terpilih kalau Anda mengubah salah satu pengaturan di bawah.
+Gaya suara mengisi beberapa pengaturan sekaligus: Kajian di masjid, Ceramah di ruangan, Wawancara, Nasyid atau musik, dan Atur sendiri. Atur sendiri otomatis terpilih kalau Anda mengubah salah satu pengaturan di bawahnya.
 
 Pengaturan satu per satu:
-- Penghilang bising cerdas, Mati sampai Kuat: mempelajari bising di 1,5 detik pertama, lalu terus menyesuaikan. Bagus untuk kipas, AC, dan dengung tetap. Kurang efektif untuk suara orang mengobrol.
-- Penyaring dengung dan angin: membuang suara sangat rendah seperti dengung listrik, getaran meja, dan tiupan angin.
-- Bass, minus 6 sampai plus 6: plus membuat suara lebih tebal, minus membuat suara lebih ringan. Di masjid yang bergaung, minus 2 biasanya lebih jelas.
-- Treble, minus 6 sampai plus 6: plus membuat ucapan lebih tajam, minus membuat lebih lembut.
+- Penghilang bising cerdas: bagus untuk kipas, AC, dan dengung tetap. Kurang efektif untuk air mengalir atau kerumunan.
+- Penyaring dengung dan angin: membuang suara sangat rendah seperti dengung listrik dan tiupan angin.
+- Penjernih suara: mengangkat kejelasan ucapan.
 - Pengurang desis huruf s: meredam bunyi s dan sy yang terlalu tajam.
-- Keseimbangan kiri-kanan: khusus stereo, untuk mengeraskan salah satu sisi.
+- Bass dan Treble, minus 6 sampai plus 6.
+- Keseimbangan kiri-kanan: khusus stereo.
 - Penguat suara digital, 0 sampai plus 12: mengeraskan seluruh rekaman. Pembatas anti pecah selalu aktif.
-- Penyamaan volume: suara pelan diangkat dan suara keras ditahan.
-- Fade masuk dan keluar: awal dan akhir rekaman masuk perlahan. Setiap rekaman diawali sekitar 0,3 detik hening.
+- Penyamaan volume: suara pelan diangkat, suara keras ditahan.
+- Fade masuk dan keluar: awal dan akhir masuk perlahan.
 
-Meredam suara jauh:
-- Pengunci suara dekat: saat tidak ada yang bicara, bising ruangan diredam. Pilihannya:
-  - Mati.
-  - Otomatis, pilihan awal: 2 detik pertama dipakai untuk mengukur bising, lalu batasnya terus menyesuaikan sendiri. Tidak perlu kalibrasi.
-  - Jauh, Sedang, Dekat: batas tetap. Jauh berarti suara sampai sekitar 2 sampai 3 meter masih lolos, Sedang sekitar 1 meter, Dekat sekitar 30 senti.
-  - Kalibrasi sesuai tempat: memakai hasil kalibrasi tempat Anda berada.
-- Kekuatan pengunci: Halus meredam sekitar 10 dB, jadi suasana ruangan masih samar terdengar dan ucapan pelan tidak terpotong. Sedang sekitar 18 dB. Kuat sekitar 25 dB. Pilihan awal Halus. Pengunci menunggu 0,4 detik setelah suara berhenti sebelum meredam, supaya jeda antarkata tidak hilang.
-- Mode dua mikrofon: memakai dua mikrofon HP untuk membedakan suara dekat dan jauh. Hanya untuk HP di bawah setengah meter dari mulut, karena suara pelan bisa ikut hilang. Kalau dinyalakan bersama pengunci, pengunci otomatis dilonggarkan. Hasilnya disimpan mono. Untuk kajian, satu mikrofon lebih baik.
+## Pengendalian kebisingan
+Bagian ini untuk meredam bising dan suara jauh.
 
-Dengar langsung lewat earphone, Mati sampai Keras: selama merekam, Anda mendengar hasil olahan secara langsung. Menyala sendiri kalau earphone kabel atau Bluetooth tersambung, dan berhenti sendiri kalau dicabut. Jeda suaranya sekitar 0,15 detik dengan kabel, lebih lama dengan Bluetooth. Tidak pernah keluar lewat speaker, supaya tidak berdenging.
+- Penghilang bising cerdas, Penyaring dengung, dan Pengurang desis, seperti dijelaskan di atas.
+- Efek bawaan HP: Penghilang bising, Peredam gema, dan Penguat suara otomatis. Kalau HP tidak punya salah satunya, plugin memberi tahu sekali.
 
-## Pengaturan bagian kemudahan
-Bagian ini membuat perekaman lebih aman dan mudah tanpa melihat layar.
+Pengunci suara dekat: saat tidak ada yang bicara, bising ruangan diredam.
+- Mati, Otomatis, Jauh, Sedang, Dekat, atau Kalibrasi sesuai tempat.
+- Kekuatan pengunci: Halus sekitar 10 dB, Sedang 18 dB, Kuat 25 dB.
 
-- Peringatan suara terlalu pelan atau keras. Peringatan ini ikut terekam karena keluar dari speaker.
-- Jeda otomatis saat ada telepon, termasuk panggilan WhatsApp. Dilanjutkan sendiri setelah telepon selesai.
-- Bagikan setelah selesai: menu bagikan Android langsung terbuka.
-- Suara dan getar saat mulai dan berhenti.
-- Bacakan durasi dan ukuran file saat selesai.
-- Pengingat tiap 15 menit: dibacakan "Masih merekam" beserta durasinya.
-- Beri nama saat selesai: setelah berhenti muncul kotak ketik nama. Kalau dikosongkan, dipakai nama tanggal. Saat mengetik nama, rekaman sudah berhenti.
+Penyaring neural saat merekam, Mati sampai Penuh: pembersih pintar untuk bising tetap seperti kipas dan dengung. Hanya untuk rekaman 48 kHz, menambah sedikit jeda dan beban. Lemah untuk air mengalir; untuk air pakai Mode air.
 
-Tanpa perlu dicentang, plugin juga selalu memeriksa mikrofon bisu, mikrofon dibungkam aplikasi lain, memori hampir penuh, dan suhu HP.
+Mode air atau kerumunan, Mati sampai Penuh: pengurang bising lebar yang belajar bentuk suara air atau kerumunan lalu menguranginya terus-menerus. Inilah alat khusus untuk air. Penuh paling kuat, tapi suara bisa sedikit tipis dan menambah sedikit jeda. Untuk air, nyalakan Mode air dan matikan Penyaring neural saat merekam, karena neural tidak membantu air dan hanya menambah beban.
 
-## Pengaturan suara pemberitahuan
-Suara pemberitahuan plugin memakai mesin TTS sendiri, terpisah dari suara Jieshuo, supaya tidak saling memotong.
+Penting soal air: kalau air hampir sekeras suara Anda, tidak ada perangkat lunak yang bisa membersihkannya sempurna. Dekatkan mikrofon ke mulut dan agak menjauh dari sumber air adalah penentu terbesar.
 
-- Mesin suara: daftar semua mesin TTS yang terpasang di HP, ditambah pilihan Suara Jieshuo. Pilihan awalnya Google TTS.
-- Jenis suara: daftar suara bahasa Indonesia di mesin yang dipilih. Suara bertanda "perlu internet" hanya berbunyi kalau ada internet. Pilih Otomatis kalau ragu.
-- Kecepatan suara: Sangat lambat sampai Sangat cepat.
-- Nada suara: Rendah sampai Tinggi.
-- Volume suara: Pelan sampai Penuh. Ini mengatur suara plugin saja.
-- Jalur volume suara: Media, Nada dering, Notifikasi, Alarm, Aksesibilitas, atau Panggilan. Jalur Nada dering dan Notifikasi ikut diam kalau HP senyap atau getar.
-- Tes suara pemberitahuan: mengucapkan contoh kalimat dengan pengaturan yang sedang dipilih.
+## Jarak dan dinamika suara
+- Jarak suara masuk: seberapa jauh suara masih dianggap utama.
+- Mode dua mikrofon: memakai dua mikrofon HP untuk membedakan suara dekat dan jauh. Hanya untuk HP di bawah setengah meter dari mulut. Untuk kajian, satu mikrofon lebih baik.
+- Penguat suara digital dan Penyamaan volume, seperti di atas.
+- Perata volume otomatis AGC V2: menyeimbangkan suara pelan dan keras otomatis saat merekam, memakai efek vendor HP. Belum tentu didukung semua HP. Buka Laporan status fitur untuk melihat apakah tertulis Dipakai atau tidak didukung. Kalau AGC V2 dipakai, biasanya tidak perlu menyalakan Penguat digital dan Penyamaan volume bersamaan supaya tidak dobel.
 
-Kalau muncul "Mesin suara sedang disiapkan", tunggu satu atau dua detik, lalu coba lagi.
+## Kalibrasi 15 detik
+Kalibrasi mengukur suara ruangan dan suara Anda, lalu menyetel pengunci dan beberapa pengaturan lain secara otomatis sesuai tempat. Tombolnya ada di menu Pengendalian Kebisingan.
 
-## Laporan dan pembaruan
-Kalau ada yang tidak berjalan, satu laporan sudah cukup untuk diketahui penyebabnya.
-
-- Periksa pembaruan otomatis, sekali sehari: setelah rekaman selesai, plugin memeriksa GitHub. Kalau ada versi baru, plugin bertanya dulu. Versi lama disimpan sebagai cadangan. Panduan ini juga ikut diperbarui.
-- Periksa kemampuan HP: hasilnya tampil di layar dan dicatat di log, termasuk apakah dua mikrofon HP nyata dan daftar mesin TTS. Butuh sekitar 5 detik, hanya saat tidak merekam.
-- Buat dan kirim laporan ke email: aplikasi email terbuka dengan laporan lengkap, tujuannya marjoni.rizki@gmail.com. Periksa isinya, lalu tekan kirim. Laporan juga disimpan sebagai laporan.txt.
-- Perbarui plugin sekarang: memeriksa pembaruan saat itu juga.
-
-Privasi: laporan tidak berisi rekaman suara, kontak, atau lokasi. Nama file rekaman disembunyikan.
-
-## Tes bandingkan dan kalibrasi
-Dua langkah ini sebaiknya dilakukan setiap kali pindah tempat merekam.
-
-Tes bandingkan 7 detik:
-1. Buka pengaturan, atur pengolah suara, lalu ketuk Tes bandingkan 7 detik.
-2. Tunggu bunyi tanda.
-3. Diam 2 detik, lalu bicara biasa.
-4. Hasil diputar dua kali: "Sebelum diolah", lalu "Sesudah diolah".
-5. Plugin membacakan tingkat bising saat diam sebelum dan sesudah diolah.
-6. Pengaturan terbuka lagi. Ubah pengaturan, lalu ulangi sampai hasilnya paling enak didengar.
-
-Kalibrasi pengunci suara dekat, 10 detik. Tombolnya ada di paling atas pengaturan, di bawah Panduan.
-1. Ketuk Kalibrasi pengunci suara dekat.
+Caranya:
+1. Ketuk Kalibrasi pengunci suara dekat, 15 detik.
 2. Letakkan HP di tempat dan posisi yang benar-benar akan dipakai, lalu jangan dipindah.
-3. Setelah bunyi tanda dan getar, diam 3 detik. Biarkan bising ruangan seperti biasa.
-4. Bicara biasa selama 7 detik, dengan suara dan jarak seperti saat merekam sungguhan.
-5. Kalibrasi mengukur suara yang sudah diolah, sama seperti yang dilihat pengunci.
+3. Setelah bunyi tanda, diam 5 detik. Biarkan bising ruangan seperti biasa.
+4. HP akan bergetar. Begitu terasa getar, bicara biasa selama 10 detik, dengan suara dan jarak seperti saat merekam sungguhan. Aba-aba memakai getar, bukan suara, supaya tidak ikut terekam.
+
+Apa yang disetel otomatis sesudah kalibrasi:
+- Ambang pengunci suara dekat.
+- Peredam bising, pemotong gemuruh, dan penjernih, sesuai sifat ruangan.
+- Mode air, kalau terdengar bising lebar terus-menerus seperti air atau kerumunan.
+- Pengurang desis, kalau desis frekuensi tinggi kuat.
+- Kekerasan, yaitu penguat digital, dari tingkat suara Anda yang terukur.
 
 Hasil kalibrasi:
 - Berhasil: Anda diminta memberi nama tempat, misalnya Masjid Raya Siak. Hasilnya disimpan bersama lokasi tempat itu.
-- Kurang tegas, selisih suara dan bising di bawah 10 dB: pilih Ulangi dengan HP lebih dekat, atau Simpan saja.
-- Belum berhasil, selisih di bawah 6 dB: pilih Ulangi kalibrasi, Pakai pengunci otomatis untuk tempat ini, atau Batal. Kalau dua kali berturut-turut gagal, plugin menyarankan pengunci otomatis untuk tempat itu.
+- Kurang tegas atau belum berhasil: plugin menyarankan mendekatkan HP, mengulang, atau memakai pengunci otomatis untuk tempat itu.
 
-Pengingat tempat:
-- Setiap mulai merekam dengan pengunci Kalibrasi sesuai tempat, plugin memeriksa lokasi HP. Kalau Anda berada dalam jarak sekitar 150 meter dari tempat tersimpan, hasil kalibrasinya dipakai otomatis dan diumumkan, misalnya "Memakai kalibrasi Masjid Raya Siak".
-- Kalau tempatnya belum pernah dikalibrasi, plugin memakai pengunci otomatis dan mengucapkan "Tempat ini belum dikalibrasi".
-- Fitur ini butuh izin lokasi untuk Jieshuo dan lokasi HP menyala. Tanpa itu, hasil kalibrasi terakhir dipakai di mana saja.
-- Lokasi hanya disimpan di HP, tidak pernah masuk ke log maupun laporan.
-- Tombol Tempat kalibrasi tersimpan membuka daftar semua tempat. Pilih satu tempat untuk memakainya sekarang, mengganti nama, atau menghapusnya.
+Pengingat tempat: setiap mulai merekam dengan pengunci Kalibrasi sesuai tempat, plugin memeriksa lokasi HP. Kalau Anda dekat dengan tempat tersimpan, hasil kalibrasinya dipakai otomatis dan diumumkan. Fitur ini butuh izin lokasi untuk Jieshuo. Lokasi hanya disimpan di HP, tidak pernah masuk ke log maupun laporan. Tombol Tempat kalibrasi tersimpan membuka daftar tempat untuk dipakai, diganti nama, atau dihapus.
 
-Kalau pengunci ternyata memotong suara yang diinginkan, ubah Kekuatan pengunci ke Halus, atau Pengunci suara dekat ke Mati.
+Tawaran kalibrasi sebelum merekam: di menu Perekaman ada centang Tawarkan kalibrasi dulu setiap sebelum merekam. Kalau dinyalakan, begitu menekan Mulai rekam muncul dua pilihan: Kalibrasi dulu 15 detik, atau Langsung rekam.
+
+Saran: kalibrasi di tempat yang lebih tenang, lalu pakai di tempat berair, karena kalibrasi di tengah air yang keras bisa membuat pengunci salah mengira air sebagai suara.
+
+## Dengar langsung
+Dengar langsung lewat earphone, Mati sampai Keras: selama merekam, Anda mendengar hasil olahan secara langsung. Menyala sendiri kalau earphone kabel, USB, atau Bluetooth tersambung, dan berhenti sendiri kalau dicabut. Tidak pernah keluar lewat speaker, supaya tidak berdenging.
+
+Jeda pendek, latensi rendah, di menu Perekaman: khusus earphone kabel atau USB, membuat suara yang Anda dengar lebih cepat. Catatan jujur: earphone USB punya batas jeda sekitar 80 milidetik di banyak HP, jadi mode ini tidak bisa menurunkan jeda di bawah itu. Bluetooth paling lambat, sekitar 200 milidetik.
+
+## Suara pemberitahuan
+Suara pemberitahuan plugin memakai mesin TTS sendiri, terpisah dari suara Jieshuo, supaya tidak saling memotong. Ada di menu Profil dan Sistem.
+
+- Mesin suara: daftar semua mesin TTS yang terpasang, ditambah pilihan Suara Jieshuo. Pilihan awalnya Google TTS.
+- Jenis suara: daftar suara bahasa Indonesia di mesin yang dipilih.
+- Kecepatan, Nada, dan Volume suara.
+- Jalur volume suara: Media, Nada dering, Notifikasi, Alarm, Aksesibilitas, atau Panggilan.
+- Tes suara pemberitahuan: mengucapkan contoh kalimat dengan pengaturan yang dipilih.
+
+Kalau muncul "Mesin suara sedang disiapkan", tunggu satu dua detik lalu coba lagi.
+
+## Kemudahan dan pengaman
+- Peringatan suara terlalu pelan atau keras.
+- Jeda otomatis saat ada telepon, termasuk panggilan WhatsApp. Dilanjutkan sendiri setelah telepon selesai.
+- Bagikan setelah selesai, Beri nama saat selesai, Suara dan getar saat mulai dan berhenti, Bacakan durasi dan ukuran, dan Pengingat tiap 15 menit.
+
+Tanpa perlu dicentang, plugin selalu memeriksa mikrofon bisu, mikrofon dibungkam aplikasi lain, memori hampir penuh, dan suhu HP. Kalau HP mati mendadak, rekaman diselamatkan ke folder Rekaman.
+
+## Laporan, status fitur, dan pembaruan
+- Laporan status fitur: daftar semua fitur, mana yang dipakai, mana yang tersedia tapi belum dipakai, dan mana yang tidak didukung HP. Berguna untuk memastikan Mode air, neural, atau AGC V2 benar-benar menyala.
+- Periksa kemampuan HP: hasilnya tampil di layar dan dicatat di log, termasuk apakah dua mikrofon HP nyata, format yang didukung, dan daftar mesin TTS.
+- Periksa pembaruan otomatis, sekali sehari: setelah rekaman selesai, plugin memeriksa GitHub. Kalau ada versi baru, plugin bertanya dulu. Versi lama disimpan sebagai cadangan. Panduan dan pengolah suara ikut diperbarui.
+- Buat dan kirim laporan ke email: aplikasi email terbuka dengan laporan lengkap ke marjoni.rizki@gmail.com. Periksa isinya, lalu kirim.
+
+Privasi: laporan tidak berisi rekaman suara, kontak, atau lokasi. Nama file rekaman disembunyikan.
+
+## Tes bandingkan
+Tes bandingkan 7 detik, di bagian Tindakan, untuk mendengar hasil olahan sebelum merekam sungguhan.
+1. Atur pengolah suara, lalu ketuk Tes bandingkan.
+2. Tunggu bunyi tanda, diam 2 detik, lalu bicara biasa.
+3. Hasil diputar dua kali: Sebelum diolah, lalu Sesudah diolah.
+4. Plugin membacakan tingkat bising sebelum dan sesudah diolah.
+5. Ubah pengaturan, lalu ulangi sampai hasilnya paling enak.
 
 ## Resep pengaturan
-1. Kajian di masjid, HP di depan ustadz: Opus atau M4A Tinggi, mono, mikrofon Otomatis, gaya Kajian di masjid, pengunci Otomatis dan kekuatan Halus. Kalau sering ke masjid yang sama, kalibrasi sekali di sana lalu pilih Kalibrasi sesuai tempat.
-2. Kajian di masjid, HP jauh dari ustadz: gaya Kajian di masjid, pengunci Mati atau Jauh, penguat digital plus 3 sampai plus 6.
-3. Ceramah di ruangan kecil: M4A Tinggi, gaya Ceramah di ruangan kecil, pengunci Sedang atau hasil kalibrasi.
-4. Wawancara dari dekat: gaya Wawancara, pengunci Dekat atau Otomatis. Mode dua mikrofon hanya kalau HP di bawah setengah meter dari mulut.
-5. Nasyid atau musik: WAV atau M4A Tinggi, Stereo, mikrofon Mentah kalau didukung, gaya Nasyid atau musik, pengunci Mati.
-6. Rekaman sangat panjang: Opus Normal atau Tinggi, berhenti otomatis 3 jam, pengingat tiap 15 menit, baterai penuh.
-7. Hemat memori: Opus Hemat. Satu jam hanya sekitar 12 MB.
-8. Untuk disunting lagi: WAV, pengolah suara secukupnya.
+1. Kajian di masjid, HP di depan ustadz: skenario Kajian, format Opus atau M4A Tinggi, mono. Kalau sering ke masjid yang sama, kalibrasi sekali di sana.
+2. Kajian, HP jauh dari ustadz: skenario Kajian, pengunci Mati atau Jauh, penguat digital plus 3 sampai plus 6.
+3. Wawancara atau tanya jawab: skenario Wawancara. Suara penanya yang agak jauh ikut masuk.
+4. Tutorial dengan suara TTS: skenario Tutorial, TTS lewat speaker, format MP3 kalau ingin mudah dibagikan.
+5. Nasyid atau musik: skenario Nasyid, Stereo, format WAV atau M4A Tinggi.
+6. Tempat berair atau ramai: nyalakan Mode air Sedang atau Penuh, pengunci dan bising dikuatkan, neural saat merekam dimatikan. Lebih baik lagi kalibrasi dulu di tempat itu supaya Mode air disetel otomatis.
+7. Rekaman sangat panjang: Opus Normal, berhenti otomatis 3 jam, pengingat tiap 15 menit, baterai penuh.
+8. Untuk disunting lagi: WAV.
 
 ## Tips hasil maksimal
 Jarak antara mulut dan mikrofon adalah penentu mutu terbesar.
-
 1. Dekatkan sumber suara, idealnya sejengkal sampai setengah meter dari mulut.
-2. Pakai mikrofon klip yang dijepit di baju, kalau ada. Plugin otomatis memakainya.
-3. Diam 2 detik di awal rekaman, supaya penghilang bising bisa belajar.
-4. Letakkan HP di permukaan lembut, misalnya kain atau sajadah.
-5. Jauhkan dari kipas, AC, dan speaker masjid kalau memungkinkan.
-6. Kalibrasi sekali di tempat yang sering dipakai. Untuk tempat sesekali, pengunci Otomatis sudah cukup.
-7. Senyapkan notifikasi selama merekam. Jeda otomatis saat telepon tetap bekerja.
-8. Pakai dengar langsung lewat earphone kabel untuk rekaman penting.
-9. Pastikan baterai cukup dan memori lega. Plugin menolak mulai kalau memori kurang dari 300 MB.
+2. Pakai mikrofon klip yang dijepit di baju kalau ada, tapi pastikan tidak terlalu panas sampai suaranya pecah.
+3. Diam beberapa detik di awal, supaya penghilang bising dan Mode air bisa belajar.
+4. Letakkan HP di permukaan lembut seperti kain atau sajadah.
+5. Jauhkan dari kipas, AC, air, dan speaker kalau memungkinkan.
+6. Kalibrasi sekali di tempat yang sering dipakai.
+7. Senyapkan notifikasi selama merekam.
+8. Pakai dengar langsung lewat earphone untuk rekaman penting.
+9. Pastikan baterai cukup dan memori lega.
 10. Tandai bagian penting selama kajian.
 
 ## Letak file dan mengatasi masalah
-Semua rekaman ada di folder jieshuo, Rekaman. Semua catatan plugin ada di folder jieshuo, PerekamBangJoni.
-
-Isi folder Rekaman: file rekaman, file tanda, dan file berakhiran .aac, yaitu rekaman yang diselamatkan setelah HP mati mendadak.
-
-Isi folder PerekamBangJoni: pengaturan.txt, log.txt, laporan.txt, panduan.txt, dan main_cadangan.lua.
+Semua rekaman ada di folder jieshuo, Rekaman. Semua catatan plugin ada di folder jieshuo, PerekamBangJoni, berisi pengaturan.txt, log.txt, laporan.txt, panduan.txt, dan main_cadangan.lua.
 
 Masalah dan jalan keluarnya:
-- Mikrofon tidak menangkap suara: nyalakan akses mikrofon di panel cepat, atau tutup aplikasi lain yang memakai mikrofon.
-- Mikrofon dibungkam aplikasi lain: tutup aplikasi itu.
+- Mikrofon tidak menangkap suara: nyalakan akses mikrofon, atau tutup aplikasi lain yang memakai mikrofon.
 - Rekaman gagal dimulai: periksa izin mikrofon untuk Jieshuo.
-- Merekam tanpa pengolah suara: nyalakan internet, ketuk Perbarui pengolah suara sekarang. Kalau masih terjadi, matikan lalu nyalakan Jieshuo, kemudian kirim laporan.
-- Rekaman yang terputus sudah diselamatkan: hasilnya ada di folder Rekaman.
-- Suara pemberitahuan tidak terdengar: periksa volume jalur yang dipilih, coba Tes suara pemberitahuan, atau pilih Suara Jieshuo.
-- Dengar langsung tidak berbunyi: pastikan earphone tersambung dan pilihannya tidak Mati.
-- Suara jauh masih masuk: kalibrasi ulang, dekatkan HP, atau pakai mikrofon klip.
-- Suara terpotong saat jeda bicara: ubah pengunci ke Jauh atau Mati.
+- Merekam tanpa pengolah suara: nyalakan internet, ketuk Perbarui pengolah suara. Kalau masih, matikan lalu nyalakan Jieshuo, lalu kirim laporan.
+- MP3 tidak berbunyi atau gagal: pastikan pengolah suara sudah diperbarui ke nomor terbaru.
+- Suara jauh atau air masih masuk: kalibrasi ulang, dekatkan HP, pakai mikrofon klip, atau nyalakan Mode air.
+- Suara terpotong saat jeda bicara: ubah Kekuatan pengunci ke Halus, atau pengunci ke Mati.
+- AGC V2 tidak dipakai: lihat Laporan status fitur. Kalau tertulis tidak didukung, HP Anda memang tidak mengizinkannya.
 - Rekaman berhenti saat layar mati: kecualikan Jieshuo dari pengoptimalan baterai.
-- Menjalankan plugin membuka menu, bukan rekaman baru: rekaman sebelumnya masih berjalan. Pilih Berhenti dan simpan.
+- Dengar langsung terasa lambat: pakai earphone kabel atau USB, dan nyalakan jeda pendek latensi rendah. Bluetooth memang paling lambat.
+- Menjalankan plugin membuka menu, bukan rekaman baru: ada rekaman yang masih berjalan atau dijeda. Pilih Lanjutkan atau Berhenti dan simpan.
 
 ## Kontak kritik dan saran
-Perekam Suara Jieshuo dibuat oleh Bang Joni. Kritik, saran, dan laporan masalah dikirim ke marjoni.rizki@gmail.com. Cara paling cepat adalah lewat tombol Buat dan kirim laporan ke email di pengaturan.
+Perekam Suara Jieshuo dibuat oleh Bang Joni. Kritik, saran, dan laporan masalah dikirim ke marjoni.rizki@gmail.com. Cara paling cepat lewat tombol Buat dan kirim laporan ke email di menu Profil dan Sistem.
