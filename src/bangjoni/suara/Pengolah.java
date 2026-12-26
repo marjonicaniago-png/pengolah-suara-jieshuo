@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.17";
+    public static final String VERSI = "3.18";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -48,6 +48,7 @@ public class Pengolah {
     private int jarak = 0;          // jarak suara masuk: 0 longgar, 1 sedang, 2 dekat, 3 sangat dekat
     private boolean suaraOrang = false; // utamakan suara manusia
     private int neuralRekam = 0;    // penyaring neural saat merekam (percobaan): 0 mati, 1 ringan, 2 sedang, 3 penuh
+    private int air = 0;            // mode air/kerumunan (spectral subtraction): 0 mati, 1 ringan, 2 sedang, 3 penuh
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fDengung2, fBass, fTreble, fDesis, fJelasCut, fJelasBoost;
@@ -112,6 +113,7 @@ public class Pengolah {
         else if ("jarak".equals(kunci)) jarak = (int) nilai;
         else if ("suaraorang".equals(kunci)) suaraOrang = nilai != 0;
         else if ("neuralrekam".equals(kunci)) neuralRekam = (int) nilai;
+        else if ("air".equals(kunci)) air = (int) nilai;
     }
 
     public void siapkan() {
@@ -271,6 +273,17 @@ public class Pengolah {
                 rtN = null;
             }
         }
+        // Mode air/kerumunan: pengurang bising broadband (spectral subtraction). Jalan di semua laju sampel.
+        airF = null;
+        if (air > 0) {
+            try {
+                Desau[] arr = new Desau[ch];
+                for (int c = 0; c < ch; c++) arr[c] = new Desau(air);
+                airF = arr;
+            } catch (Throwable e) {
+                airF = null;
+            }
+        }
     }
 
     // Penyaring neural per saluran untuk waktu-nyata: olah blok 480 sampel, jeda ~10 ms,
@@ -297,6 +310,75 @@ public class Pengolah {
     }
     private NeuralRT[] rtN = null;
 
+    // Mode air/kerumunan: pengurang bising broadband dengan spectral subtraction (gain Wiener
+    // decision-directed). Belajar lantai bising per pita lalu dikurangi terus-menerus. Pelengkap
+    // neural (yang lemah untuk air/kerumunan), bukan pengganti. Jeda sekitar 512 sampel.
+    static final class Desau {
+        static final int N = 512, H = 256, NB = N / 2 + 1;
+        static final int[] rev = new int[N];
+        static final double[] cosT = new double[N], sinT = new double[N], win = new double[N];
+        static {
+            for (int n = 0; n < N; n++) win[n] = Math.sqrt(0.5 * (1 - Math.cos(2 * Math.PI * n / N)));
+            for (int i = 0; i < N; i++) { int r = 0, x = i; for (int b = 0; b < 9; b++) { r = (r << 1) | (x & 1); x >>= 1; } rev[i] = r; }
+            for (int k = 0; k < N; k++) { cosT[k] = Math.cos(-2 * Math.PI * k / N); sinT[k] = Math.sin(-2 * Math.PI * k / N); }
+        }
+        static void fft(double[] re, double[] im, boolean inv) {
+            for (int i = 0; i < N; i++) { int j = rev[i]; if (j > i) { double t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+            for (int len = 2; len <= N; len <<= 1) {
+                int half = len >> 1, step = N / len;
+                for (int i = 0; i < N; i += len) { int k = 0;
+                    for (int j = i; j < i + half; j++) { double wc = cosT[k], ws = sinT[k]; if (inv) ws = -ws; int l = j + half;
+                        double tr = re[l] * wc - im[l] * ws, ti = re[l] * ws + im[l] * wc;
+                        re[l] = re[j] - tr; im[l] = im[j] - ti; re[j] += tr; im[j] += ti; k += step; } }
+            }
+        }
+        final double[] prevTail = new double[H], inAcc = new double[H];
+        int inPos = 0;
+        final double[] ola = new double[N];
+        final double[] re = new double[N], im = new double[N];
+        final double[] nEst = new double[NB], ampPrev = new double[NB];
+        boolean nInit = false;
+        final double over, floor;
+        final double[] fifo = new double[4 * N];
+        int fw = 0, fr = 0, fcount = 0;
+        Desau(int level) {
+            over = level >= 3 ? 4.5 : (level == 2 ? 3.0 : 2.0);
+            floor = level >= 3 ? 0.09 : (level == 2 ? 0.15 : 0.25);
+        }
+        void hop() {
+            for (int n = 0; n < H; n++) { re[n] = prevTail[n] * win[n]; im[n] = 0; }
+            for (int n = 0; n < H; n++) { re[H + n] = inAcc[n] * win[H + n]; im[H + n] = 0; }
+            fft(re, im, false);
+            for (int k = 0; k <= N / 2; k++) {
+                double P = re[k] * re[k] + im[k] * im[k];
+                if (!nInit) nEst[k] = P;
+                else nEst[k] += (P < nEst[k] ? 0.5 : 0.001) * (P - nEst[k]);
+                double Nk = nEst[k] * over + 1e-12;
+                double gamma = P / Nk;
+                double xi = 0.98 * (ampPrev[k] * ampPrev[k] / Nk) + 0.02 * Math.max(gamma - 1, 0);
+                double g = xi / (1 + xi);
+                if (g < floor) g = floor; else if (g > 1) g = 1;
+                re[k] *= g; im[k] *= g;
+                if (k > 0 && k < N / 2) { int m = N - k; re[m] *= g; im[m] *= g; }
+                ampPrev[k] = g * Math.sqrt(P);
+            }
+            nInit = true;
+            fft(re, im, true);
+            for (int n = 0; n < N; n++) ola[n] += (re[n] / N) * win[n];
+            for (int n = 0; n < H; n++) { fifo[fw] = ola[n]; fw = (fw + 1) % fifo.length; fcount++; }
+            for (int n = 0; n < N - H; n++) ola[n] = ola[n + H];
+            for (int n = N - H; n < N; n++) ola[n] = 0;
+            System.arraycopy(inAcc, 0, prevTail, 0, H);
+        }
+        double step(double s) {
+            inAcc[inPos++] = s;
+            if (inPos == H) { inPos = 0; hop(); }
+            if (fcount > 0) { double v = fifo[fr]; fr = (fr + 1) % fifo.length; fcount--; return v; }
+            return 0;
+        }
+    }
+    private Desau[] airF = null;
+
     /** Mengolah data PCM 16 bit little endian di tempat. n = jumlah byte. */
     public void proses(byte[] data, int n) {
         if (y == null) siapkan();
@@ -310,8 +392,9 @@ public class Pengolah {
             for (int c = 0; c < ch; c++) {
                 int p = idx + 2 * c;
                 double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
-                if (c == 0) xRaw0 = x; // simpan masukan mentah untuk profil bunyi (sebelum neural)
-                if (rtN != null) x = rtN[c].step(x); // penyaring neural sebagai tahap paling depan
+                if (c == 0) xRaw0 = x; // simpan masukan mentah untuk profil bunyi (sebelum olah)
+                if (airF != null) x = airF[c].step(x); // mode air/kerumunan di tahap paling depan
+                if (rtN != null) x = rtN[c].step(x); // penyaring neural sebagai tahap depan
                 if (fDengung != null) x = fDengung[c].proses(x);
                 if (fDengung2 != null) x = fDengung2[c].proses(x);
                 y[c] = x;
