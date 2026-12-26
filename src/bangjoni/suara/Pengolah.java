@@ -92,6 +92,18 @@ public class Pengolah {
         return VERSI;
     }
 
+    /** Ubah berkas WAV (PCM 16 bit) menjadi MP3 pada bitrate kbps. null bila sukses, atau pesan galat. */
+    public String encodeMp3(String wavPath, String mp3Path, int kbps) {
+        return new Mp3().encodeWavToMp3(wavPath, mp3Path, kbps);
+    }
+
+    // Pengubah MP3 bertahap, supaya plugin bisa menjalankannya sepotong-sepotong tanpa membekukan layar.
+    private Mp3 mp3;
+    public String mp3Mulai(String wavPath, String mp3Path, int kbps) { mp3 = new Mp3(); return mp3.mulai(wavPath, mp3Path, kbps); }
+    public int mp3Langkah() { return mp3 == null ? 0 : mp3.langkah(); }
+    public String mp3Galat() { return mp3 == null ? null : mp3.galat(); }
+    public void mp3Tutup() { if (mp3 != null) { mp3.tutup(); mp3 = null; } }
+
     public void atur(String kunci, double nilai) {
         if ("sr".equals(kunci)) sr = (int) nilai;
         else if ("ch".equals(kunci)) ch = (int) nilai;
@@ -338,6 +350,8 @@ public class Pengolah {
         final double[] re = new double[N], im = new double[N];
         final double[] nEst = new double[NB], ampPrev = new double[NB];
         boolean nInit = false;
+        int hops = 0;
+        static final int WARM = 130; // ~0,7 detik di 48k (256 hop): belajar bising cepat di awal
         final double over, floor;
         final double[] fifo = new double[4 * N];
         int fw = 0, fr = 0, fcount = 0;
@@ -351,8 +365,9 @@ public class Pengolah {
             fft(re, im, false);
             for (int k = 0; k <= N / 2; k++) {
                 double P = re[k] * re[k] + im[k] * im[k];
+                double up = hops < WARM ? 0.03 : 0.001;
                 if (!nInit) nEst[k] = P;
-                else nEst[k] += (P < nEst[k] ? 0.5 : 0.001) * (P - nEst[k]);
+                else nEst[k] += (P < nEst[k] ? 0.5 : up) * (P - nEst[k]);
                 double Nk = nEst[k] * over + 1e-12;
                 double gamma = P / Nk;
                 double xi = 0.98 * (ampPrev[k] * ampPrev[k] / Nk) + 0.02 * Math.max(gamma - 1, 0);
@@ -363,6 +378,7 @@ public class Pengolah {
                 ampPrev[k] = g * Math.sqrt(P);
             }
             nInit = true;
+            hops++;
             fft(re, im, true);
             for (int n = 0; n < N; n++) ola[n] += (re[n] / N) * win[n];
             for (int n = 0; n < H; n++) { fifo[fw] = ola[n]; fw = (fw + 1) % fifo.length; fcount++; }
