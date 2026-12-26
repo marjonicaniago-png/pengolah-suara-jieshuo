@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.16";
+    public static final String VERSI = "3.17";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -47,6 +47,7 @@ public class Pengolah {
     private double kunciDbManual = Double.NaN; // batas pengunci hasil kalibrasi
     private int jarak = 0;          // jarak suara masuk: 0 longgar, 1 sedang, 2 dekat, 3 sangat dekat
     private boolean suaraOrang = false; // utamakan suara manusia
+    private int neuralRekam = 0;    // penyaring neural saat merekam (percobaan): 0 mati, 1 ringan, 2 sedang, 3 penuh
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fDengung2, fBass, fTreble, fDesis, fJelasCut, fJelasBoost;
@@ -110,6 +111,7 @@ public class Pengolah {
         else if ("kunciKuat".equals(kunci)) kunciKuat = (int) nilai;
         else if ("jarak".equals(kunci)) jarak = (int) nilai;
         else if ("suaraorang".equals(kunci)) suaraOrang = nilai != 0;
+        else if ("neuralrekam".equals(kunci)) neuralRekam = (int) nilai;
     }
 
     public void siapkan() {
@@ -256,7 +258,44 @@ public class Pengolah {
         tundaPos = 0;
         sisaIdx = -1;
         y = new double[ch];
+        // Penyaring neural saat merekam (percobaan). Hanya 48 kHz. Kalau gagal dibuat, dilewati.
+        rtN = null;
+        if (neuralRekam > 0 && sr == 48000) {
+            try {
+                double mix = neuralRekam >= 3 ? 1.0 : (neuralRekam == 2 ? 0.80 : 0.55);
+                byte[] blob = neuralWeights();
+                NeuralRT[] arr = new NeuralRT[ch];
+                for (int c = 0; c < ch; c++) arr[c] = new NeuralRT(blob, mix);
+                rtN = arr;
+            } catch (Throwable e) {
+                rtN = null;
+            }
+        }
     }
+
+    // Penyaring neural per saluran untuk waktu-nyata: olah blok 480 sampel, jeda ~10 ms,
+    // campur kering/basah. Kalau basah belum siap (awal), keluarkan kering tertunda.
+    static final class NeuralRT {
+        final Neural n;
+        final float[] in = new float[480];
+        final float[] out = new float[480];
+        final double[] dd = new double[480]; // kering tertunda, agar sejajar dengan basah
+        int inPos = 0, outPos = 480, ddPos = 0;
+        boolean haveOut = false;
+        final double mix;
+        NeuralRT(byte[] blob, double mix) { this.n = new Neural(blob); this.mix = mix; }
+        double step(double s) {
+            double dryOld = dd[ddPos];
+            dd[ddPos] = s;
+            ddPos++; if (ddPos == 480) ddPos = 0;
+            in[inPos++] = (float) (s * 32768.0);
+            if (inPos == 480) { n.processFrame(out, in); inPos = 0; outPos = 0; haveOut = true; }
+            double wet = dryOld;
+            if (haveOut && outPos < 480) { wet = out[outPos++] / 32768.0; }
+            return dryOld * (1 - mix) + wet * mix;
+        }
+    }
+    private NeuralRT[] rtN = null;
 
     /** Mengolah data PCM 16 bit little endian di tempat. n = jumlah byte. */
     public void proses(byte[] data, int n) {
@@ -271,7 +310,8 @@ public class Pengolah {
             for (int c = 0; c < ch; c++) {
                 int p = idx + 2 * c;
                 double x = (short) ((data[p] & 0xFF) | (data[p + 1] << 8)) / 32768.0;
-                if (c == 0) xRaw0 = x; // simpan masukan mentah untuk profil bunyi
+                if (c == 0) xRaw0 = x; // simpan masukan mentah untuk profil bunyi (sebelum neural)
+                if (rtN != null) x = rtN[c].step(x); // penyaring neural sebagai tahap paling depan
                 if (fDengung != null) x = fDengung[c].proses(x);
                 if (fDengung2 != null) x = fDengung2[c].proses(x);
                 y[c] = x;
