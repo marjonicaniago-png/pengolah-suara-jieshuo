@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.19";
+    public static final String VERSI = "3.20";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -99,6 +99,10 @@ public class Pengolah {
     private volatile boolean narAktif = false;
     private double narGain = 1.0;
     private long narSisaSampel = 0;
+    // statistik untuk catatan diagnostik
+    private int narMasuk = 0;      // jumlah kalimat yang masuk antrean
+    private int narDipotong = 0;   // jumlah kalimat dibuang karena fokus pindah (mode potong)
+    private int narMaxAntre = 0;   // antrean terpanjang yang pernah terjadi
 
     public String versi() {
         return VERSI;
@@ -651,10 +655,27 @@ public class Pengolah {
     /** Keraskan/pelankan narasi (1.0 = normal). */
     public void narasiGain(double g) { if (g >= 0 && g <= 4) narGain = g; }
 
-    /** Kosongkan seluruh antrean narasi (dipanggil saat mulai/berhenti rekam). */
+    /** Kosongkan seluruh antrean narasi dan nolkan statistik (dipanggil saat mulai/berhenti rekam). */
     public void narasiReset() {
-        synchronized (narKunci) { narAntre.clear(); narKini = null; narPos = 0; narSisaSampel = 0; narAktif = false; }
+        synchronized (narKunci) {
+            narAntre.clear(); narKini = null; narPos = 0; narSisaSampel = 0; narAktif = false;
+            narMasuk = 0; narDipotong = 0; narMaxAntre = 0;
+        }
     }
+
+    /** Buang narasi yang menunggu dan yang sedang diputar (mode potong: ikut fokus terkini).
+     *  Statistik tetap, dan yang dibuang dihitung sebagai "dipotong". */
+    public void narasiKosong() {
+        synchronized (narKunci) {
+            int sisa = narAntre.size() + (narKini != null ? 1 : 0);
+            if (sisa > 0) narDipotong += sisa;
+            narAntre.clear(); narKini = null; narPos = 0; narSisaSampel = 0; narAktif = false;
+        }
+    }
+
+    public int narasiStatMasuk()    { return narMasuk; }
+    public int narasiStatDipotong() { return narDipotong; }
+    public int narasiStatMaxAntre() { return narMaxAntre; }
 
     /** Sisa narasi yang belum tercampur, dalam detik (untuk diagnostik). */
     public double narasiDetik() {
@@ -671,6 +692,9 @@ public class Pengolah {
                 narAntre.addLast(mono);
                 narSisaSampel += mono.length;
                 narAktif = true;
+                narMasuk++;
+                int panjang = narAntre.size() + (narKini != null ? 1 : 0);
+                if (panjang > narMaxAntre) narMaxAntre = panjang;
             }
             return null;
         } catch (Throwable t) {
