@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.18";
+    public static final String VERSI = "3.19";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -87,6 +87,18 @@ public class Pengolah {
     private short[] monRing;
     private int monLen = 0;
     private long monTulis = 0, monBaca = 0;
+
+    // ---------------- Narasi TTS bersih ----------------
+    // Suara TTS (hasil synthesizeToFile di Lua) dicampur langsung ke rekaman
+    // secara digital, jadi bersih tanpa tangkapan speaker. Antrean berisi
+    // potongan PCM mono 16-bit pada laju {sr}.
+    private final java.util.ArrayDeque<short[]> narAntre = new java.util.ArrayDeque<short[]>();
+    private short[] narKini = null;
+    private int narPos = 0;
+    private final Object narKunci = new Object();
+    private volatile boolean narAktif = false;
+    private double narGain = 1.0;
+    private long narSisaSampel = 0;
 
     public String versi() {
         return VERSI;
@@ -544,10 +556,11 @@ public class Pengolah {
             if (fade && keluarFrame < fadeMasukFrame) fm = (double) keluarFrame / fadeMasukFrame;
             keluarFrame++;
 
+            double nar = narAmbil(); // satu sampel narasi TTS (mono), sudah dikali gain
             for (int c = 0; c < ch; c++) {
                 double v = y[c] * limGain * fm;
                 if (monRing != null) {
-                    int sv = (int) Math.round(v * 32767.0);
+                    int sv = (int) Math.round((v + nar) * 32767.0);
                     if (sv > 32767) sv = 32767;
                     if (sv < -32768) sv = -32768;
                     monRing[(int) (monTulis % monLen) * ch + c] = (short) sv;
@@ -558,7 +571,8 @@ public class Pengolah {
                     tunda[t] = v;
                     v = lama;
                 }
-                tulis(data, idx + 2 * c, v);
+                // Narasi ditambahkan sesudah jalur tunda (fade keluar) supaya tidak ikut tertunda.
+                tulis(data, idx + 2 * c, v + nar);
             }
             if (tunda != null) {
                 tundaPos++;
@@ -630,6 +644,139 @@ public class Pengolah {
     /** Membuang suara dengar langsung yang menumpuk (misalnya setelah jeda). */
     public void kosongkanMonitor() {
         monBaca = monTulis;
+    }
+
+    // ---------------- Narasi TTS bersih ----------------
+
+    /** Keraskan/pelankan narasi (1.0 = normal). */
+    public void narasiGain(double g) { if (g >= 0 && g <= 4) narGain = g; }
+
+    /** Kosongkan seluruh antrean narasi (dipanggil saat mulai/berhenti rekam). */
+    public void narasiReset() {
+        synchronized (narKunci) { narAntre.clear(); narKini = null; narPos = 0; narSisaSampel = 0; narAktif = false; }
+    }
+
+    /** Sisa narasi yang belum tercampur, dalam detik (untuk diagnostik). */
+    public double narasiDetik() {
+        synchronized (narKunci) { return narSisaSampel / (double) sr; }
+    }
+
+    /** Tambah satu berkas WAV (PCM 16-bit) ke antrean narasi.
+     *  Diubah jadi mono pada laju {sr}. null bila sukses, atau pesan galat. */
+    public String narasiTambahWav(String path) {
+        try {
+            short[] mono = bacaWavMono(path);
+            if (mono == null || mono.length == 0) return "wav kosong";
+            synchronized (narKunci) {
+                narAntre.addLast(mono);
+                narSisaSampel += mono.length;
+                narAktif = true;
+            }
+            return null;
+        } catch (Throwable t) {
+            return String.valueOf(t.getMessage());
+        }
+    }
+
+    // Ambil satu sampel narasi (mono, sudah dikali gain). 0 bila antrean kosong.
+    private double narAmbil() {
+        if (!narAktif) return 0;
+        synchronized (narKunci) {
+            if (narKini == null || narPos >= narKini.length) {
+                narKini = narAntre.pollFirst();
+                narPos = 0;
+                if (narKini == null) { narAktif = false; return 0; }
+            }
+            short s = narKini[narPos++];
+            narSisaSampel--;
+            if (narPos >= narKini.length) { narKini = null; narPos = 0; }
+            return s / 32768.0 * narGain;
+        }
+    }
+
+    private static int le16s(byte[] b, int p) { return (short) ((b[p] & 0xFF) | (b[p + 1] << 8)); }
+    private static int le16u(byte[] b, int p) { return (b[p] & 0xFF) | ((b[p + 1] & 0xFF) << 8); }
+    private static long le32(byte[] b, int p) {
+        return (b[p] & 0xFFL) | ((b[p + 1] & 0xFFL) << 8) | ((b[p + 2] & 0xFFL) << 16) | ((b[p + 3] & 0xFFL) << 24);
+    }
+
+    // Baca WAV PCM 16-bit, downmix ke mono, resample linear ke {sr}. Batas 60 detik.
+    private short[] bacaWavMono(String path) throws java.io.IOException {
+        java.io.RandomAccessFile f = new java.io.RandomAccessFile(path, "r");
+        try {
+            long fileLen = f.length();
+            if (fileLen < 44) return null;
+            byte[] riff = new byte[12];
+            f.readFully(riff);
+            if (!(riff[0] == 'R' && riff[1] == 'I' && riff[2] == 'F' && riff[3] == 'F')) return null;
+            int srcRate = 0, bits = 0, chn = 0;
+            long dataOffset = -1, dataLen = 0;
+            long pos = 12;
+            byte[] hdr = new byte[8];
+            while (pos + 8 <= fileLen) {
+                f.seek(pos);
+                f.readFully(hdr);
+                String id = "" + (char) hdr[0] + (char) hdr[1] + (char) hdr[2] + (char) hdr[3];
+                long sz = le32(hdr, 4);
+                long body = pos + 8;
+                if (id.equals("fmt ")) {
+                    byte[] fmt = new byte[(int) Math.min(sz, 40)];
+                    f.seek(body);
+                    f.readFully(fmt);
+                    chn = le16u(fmt, 2);
+                    srcRate = (int) le32(fmt, 4);
+                    bits = le16u(fmt, 14);
+                } else if (id.equals("data")) {
+                    dataOffset = body;
+                    dataLen = sz;
+                    break;
+                }
+                pos = body + sz + (sz & 1); // chunk genap
+            }
+            if (dataOffset < 0 || bits != 16 || chn < 1 || chn > 2 || srcRate <= 0) return null;
+            long maxData = fileLen - dataOffset;
+            if (dataLen <= 0 || dataLen > maxData) dataLen = maxData;
+            long batas = (long) srcRate * chn * 2 * 60; // maksimum 60 detik
+            if (dataLen > batas) dataLen = batas;
+            int inFrames = (int) (dataLen / (2 * chn));
+            if (inFrames <= 0) return null;
+            byte[] raw = new byte[(int) (inFrames * 2 * chn)];
+            f.seek(dataOffset);
+            f.readFully(raw);
+            // downmix ke mono (float sementara)
+            float[] mono = new float[inFrames];
+            int o = 0;
+            for (int i = 0; i < inFrames; i++) {
+                int acc = 0;
+                for (int c = 0; c < chn; c++) { acc += le16s(raw, o); o += 2; }
+                mono[i] = (acc / chn) / 32768.0f;
+            }
+            // resample linear srcRate -> sr
+            if (srcRate == sr) {
+                short[] out = new short[inFrames];
+                for (int i = 0; i < inFrames; i++) out[i] = (short) Math.max(-32768, Math.min(32767, Math.round(mono[i] * 32768.0f)));
+                return out;
+            }
+            int outLen = (int) ((long) inFrames * sr / srcRate);
+            if (outLen <= 0) return null;
+            short[] out = new short[outLen];
+            double step = (double) srcRate / sr;
+            for (int i = 0; i < outLen; i++) {
+                double sp = i * step;
+                int i0 = (int) sp;
+                double fr = sp - i0;
+                float a = mono[i0];
+                float b = (i0 + 1 < inFrames) ? mono[i0 + 1] : a;
+                float v = (float) (a + (b - a) * fr);
+                int s = Math.round(v * 32768.0f);
+                if (s > 32767) s = 32767;
+                if (s < -32768) s = -32768;
+                out[i] = (short) s;
+            }
+            return out;
+        } finally {
+            try { f.close(); } catch (Throwable ignore) {}
+        }
     }
 
     // ---------------- Alat ukur untuk laporan ----------------
