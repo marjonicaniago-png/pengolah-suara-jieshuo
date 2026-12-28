@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.20";
+    public static final String VERSI = "3.21";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -49,6 +49,9 @@ public class Pengolah {
     private boolean suaraOrang = false; // utamakan suara manusia
     private int neuralRekam = 0;    // penyaring neural saat merekam (percobaan): 0 mati, 1 ringan, 2 sedang, 3 penuh
     private int air = 0;            // mode air/kerumunan (spectral subtraction): 0 mati, 1 ringan, 2 sedang, 3 penuh
+    // Efek suara cantik (0 mati, 1 ringan, 2 sedang, 3 kuat)
+    private int eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, gaung = 0, gema = 0, lebar = 0;
+    private Cantik cantikFx;
 
     // ---------------- Keadaan ----------------
     private Biquad[] fDengung, fDengung2, fBass, fTreble, fDesis, fJelasCut, fJelasBoost;
@@ -142,6 +145,13 @@ public class Pengolah {
         else if ("suaraorang".equals(kunci)) suaraOrang = nilai != 0;
         else if ("neuralrekam".equals(kunci)) neuralRekam = (int) nilai;
         else if ("air".equals(kunci)) air = (int) nilai;
+        else if ("eqvok".equals(kunci)) eqVok = (int) nilai;
+        else if ("kompvok".equals(kunci)) kompVok = (int) nilai;
+        else if ("hangat".equals(kunci)) hangat = (int) nilai;
+        else if ("chorus".equals(kunci)) chorus = (int) nilai;
+        else if ("gaung".equals(kunci)) gaung = (int) nilai;
+        else if ("gema".equals(kunci)) gema = (int) nilai;
+        else if ("lebar".equals(kunci)) lebar = (int) nilai;
     }
 
     public void siapkan() {
@@ -288,6 +298,12 @@ public class Pengolah {
         tundaPos = 0;
         sisaIdx = -1;
         y = new double[ch];
+        // Efek suara cantik: dibuat kalau ada yang menyala
+        if (eqVok > 0 || kompVok > 0 || hangat > 0 || chorus > 0 || gaung > 0 || gema > 0 || (lebar > 0 && ch == 2)) {
+            cantikFx = new Cantik(sr, ch, eqVok, kompVok, hangat, chorus, gaung, gema, lebar);
+        } else {
+            cantikFx = null;
+        }
         // Penyaring neural saat merekam (percobaan). Hanya 48 kHz. Kalau gagal dibuat, dilewati.
         rtN = null;
         if (neuralRekam > 0 && sr == 48000) {
@@ -546,8 +562,12 @@ public class Pengolah {
                 g *= lvGain;
             }
 
+            for (int c = 0; c < ch; c++) y[c] *= g;
+
+            // ---- Efek suara cantik (EQ -> komp -> hangat -> chorus -> gaung -> gema -> lebar) ----
+            if (cantikFx != null) cantikFx.proses(y, ch);
+
             for (int c = 0; c < ch; c++) {
-                y[c] *= g;
                 double a = Math.abs(y[c]);
                 if (a > puncak) puncak = a;
             }
@@ -676,6 +696,144 @@ public class Pengolah {
     public int narasiStatMasuk()    { return narMasuk; }
     public int narasiStatDipotong() { return narDipotong; }
     public int narasiStatMaxAntre() { return narMaxAntre; }
+
+    // ================= Efek suara cantik =================
+    static final class BqVok {
+        double b0, b1, b2, a1, a2, x1, x2, y1, y2;
+        void peaking(double sr, double f, double q, double gainDb) {
+            double A = Math.pow(10, gainDb / 40), w = 2 * Math.PI * f / sr, al = Math.sin(w) / (2 * q), c = Math.cos(w);
+            double a0 = 1 + al / A; b0 = (1 + al * A) / a0; b1 = (-2 * c) / a0; b2 = (1 - al * A) / a0; a1 = (-2 * c) / a0; a2 = (1 - al / A) / a0;
+        }
+        void highShelf(double sr, double f, double gainDb) {
+            double A = Math.pow(10, gainDb / 40), w = 2 * Math.PI * f / sr, c = Math.cos(w), s = Math.sin(w), al = s / 2 * Math.sqrt(2), sq = 2 * Math.sqrt(A) * al;
+            double a0 = (A + 1) - (A - 1) * c + sq; b0 = A * ((A + 1) + (A - 1) * c + sq) / a0; b1 = -2 * A * ((A - 1) + (A + 1) * c) / a0;
+            b2 = A * ((A + 1) + (A - 1) * c - sq) / a0; a1 = 2 * ((A - 1) - (A + 1) * c) / a0; a2 = ((A + 1) - (A - 1) * c - sq) / a0;
+        }
+        void highPass(double sr, double f, double q) {
+            double w = 2 * Math.PI * f / sr, c = Math.cos(w), s = Math.sin(w), al = s / (2 * q);
+            double a0 = 1 + al; b0 = ((1 + c) / 2) / a0; b1 = (-(1 + c)) / a0; b2 = ((1 + c) / 2) / a0; a1 = (-2 * c) / a0; a2 = (1 - al) / a0;
+        }
+        double proses(double x) {
+            double y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x; y2 = y1; y1 = y; return y;
+        }
+    }
+    static final class Comb {
+        float[] buf; int idx = 0; double fs, damp1, damp2, store = 0;
+        Comb(int size, double fb, double damp) { buf = new float[Math.max(1, size)]; fs = fb; damp1 = damp; damp2 = 1 - damp; }
+        double proses(double in) {
+            double out = buf[idx]; store = out * damp2 + store * damp1; double w = in + store * fs;
+            buf[idx] = (float) w; if (++idx >= buf.length) idx = 0; return out;
+        }
+    }
+    static final class Allpass {
+        float[] buf; int idx = 0; double fb;
+        Allpass(int size, double fb) { buf = new float[Math.max(1, size)]; this.fb = fb; }
+        double proses(double in) {
+            double bo = buf[idx], out = -in + bo, w = in + bo * fb;
+            buf[idx] = (float) w; if (++idx >= buf.length) idx = 0; return out;
+        }
+    }
+    static final class Cantik {
+        final int sr, ch;
+        BqVok[] eqHp, eqPres, eqAir; boolean eqOn = false;
+        boolean kOn = false; double kThreshDb, kRatio, kAtt, kRel, kMakeup, kEnv = 1e-9, kGain = 1;
+        boolean hOn = false; double hDrive = 1, hMix = 0, hNorm = 1;
+        boolean cOn = false; float[][] cBuf; int[] cW; int cLen; double cRate, cDepthS, cBaseS, cMix, cPhase = 0, cPhase2 = 0;
+        boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry;
+        boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix;
+        boolean wOn = false; double wAmt = 1;
+
+        Cantik(int sr, int ch, int eqVok, int kompVok, int hangat, int chorus, int gaung, int gema, int lebar) {
+            this.sr = sr; this.ch = ch;
+            if (eqVok > 0) {
+                eqOn = true;
+                double pres = eqVok >= 3 ? 5 : eqVok == 2 ? 3.5 : 2, air = eqVok >= 3 ? 4 : eqVok == 2 ? 3 : 2;
+                eqHp = new BqVok[ch]; eqPres = new BqVok[ch]; eqAir = new BqVok[ch];
+                for (int c = 0; c < ch; c++) {
+                    eqHp[c] = new BqVok(); eqHp[c].highPass(sr, 85, 0.707);
+                    eqPres[c] = new BqVok(); eqPres[c].peaking(sr, 3500, 1.0, pres);
+                    eqAir[c] = new BqVok(); eqAir[c].highShelf(sr, 9000, air);
+                }
+            }
+            if (kompVok > 0) {
+                kOn = true;
+                kThreshDb = kompVok >= 3 ? -24 : kompVok == 2 ? -20 : -16;
+                kRatio = kompVok >= 3 ? 4 : kompVok == 2 ? 3 : 2;
+                kMakeup = kompVok >= 3 ? 6 : kompVok == 2 ? 4 : 2;
+                kAtt = 1 - Math.exp(-1.0 / (0.005 * sr)); kRel = 1 - Math.exp(-1.0 / (0.150 * sr));
+            }
+            if (hangat > 0) {
+                hOn = true; hDrive = hangat >= 3 ? 3 : hangat == 2 ? 2 : 1.5;
+                hMix = hangat >= 3 ? 0.5 : hangat == 2 ? 0.35 : 0.2; hNorm = Math.tanh(hDrive);
+            }
+            if (chorus > 0) {
+                cOn = true; cMix = chorus >= 3 ? 0.5 : chorus == 2 ? 0.4 : 0.3;
+                cDepthS = (chorus >= 3 ? 0.009 : chorus == 2 ? 0.007 : 0.005) * sr; cBaseS = 0.022 * sr;
+                cRate = chorus >= 3 ? 1.2 : chorus == 2 ? 1.0 : 0.8;
+                cLen = (int) (cBaseS + cDepthS) + 4; cBuf = new float[ch][cLen]; cW = new int[ch];
+            }
+            if (gaung > 0) {
+                gOn = true; double room = gaung >= 3 ? 0.86 : gaung == 2 ? 0.82 : 0.76, damp = 0.2;
+                gWet = gaung >= 3 ? 0.5 : gaung == 2 ? 0.38 : 0.25; gDry = 1 - gWet * 0.3;
+                int[] combTune = {1116, 1188, 1277, 1356}, apTune = {556, 441};
+                combs = new Comb[ch][combTune.length]; aps = new Allpass[ch][apTune.length];
+                for (int c = 0; c < ch; c++) {
+                    int off = c * 23;
+                    for (int i = 0; i < combTune.length; i++) combs[c][i] = new Comb((int) Math.round((combTune[i] + off) * sr / 44100.0), room, damp);
+                    for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] + off) * sr / 44100.0), 0.5);
+                }
+            }
+            if (gema > 0) {
+                eOn = true; double delS = (gema >= 3 ? 0.25 : gema == 2 ? 0.18 : 0.12) * sr;
+                eFb = gema >= 3 ? 0.5 : gema == 2 ? 0.35 : 0.2; eMix = gema >= 3 ? 0.4 : gema == 2 ? 0.3 : 0.2;
+                eLen = (int) delS + 4; eBuf = new float[ch][eLen]; eW = new int[ch];
+            }
+            if (lebar > 0 && ch == 2) { wOn = true; wAmt = lebar >= 3 ? 1.9 : lebar == 2 ? 1.5 : 1.2; }
+        }
+
+        void proses(double[] y, int ch) {
+            if (eqOn) for (int c = 0; c < ch; c++) { double v = y[c]; v = eqHp[c].proses(v); v = eqPres[c].proses(v); v = eqAir[c].proses(v); y[c] = v; }
+            if (kOn) {
+                double lvl = 0; for (int c = 0; c < ch; c++) { double a = Math.abs(y[c]); if (a > lvl) lvl = a; }
+                kEnv += (lvl > kEnv ? kAtt : kRel) * (lvl - kEnv);
+                double envDb = 20 * Math.log10(kEnv + 1e-9), over = envDb - kThreshDb;
+                double grDb = over > 0 ? -over * (1 - 1 / kRatio) : 0, tg = Math.pow(10, (grDb + kMakeup) / 20.0);
+                kGain += 0.05 * (tg - kGain);
+                for (int c = 0; c < ch; c++) y[c] *= kGain;
+            }
+            if (hOn) for (int c = 0; c < ch; c++) { double x = y[c], wet = Math.tanh(hDrive * x) / hNorm; y[c] = x * (1 - hMix) + wet * hMix; }
+            if (cOn) {
+                cPhase += 2 * Math.PI * cRate / sr; if (cPhase > 2 * Math.PI) cPhase -= 2 * Math.PI;
+                cPhase2 += 2 * Math.PI * (cRate * 1.3) / sr; if (cPhase2 > 2 * Math.PI) cPhase2 -= 2 * Math.PI;
+                for (int c = 0; c < ch; c++) {
+                    float[] b = cBuf[c]; int w = cW[c]; b[w] = (float) y[c];
+                    double off = c == 1 ? Math.PI / 2 : 0;
+                    double d1 = cBaseS + cDepthS * 0.5 * (1 + Math.sin(cPhase + off)), d2 = cBaseS + cDepthS * 0.5 * (1 + Math.sin(cPhase2 + off));
+                    double v1 = bacaInterp(b, w, d1), v2 = bacaInterp(b, w, d2);
+                    y[c] = y[c] * (1 - cMix) + (v1 + v2) * 0.5 * cMix;
+                    cW[c] = (w + 1) % cLen;
+                }
+            }
+            if (gOn) for (int c = 0; c < ch; c++) {
+                double in = y[c] * 0.25, acc = 0;
+                for (Comb cm : combs[c]) acc += cm.proses(in);
+                for (Allpass ap : aps[c]) acc = ap.proses(acc);
+                y[c] = y[c] * gDry + acc * gWet;
+            }
+            if (eOn) for (int c = 0; c < ch; c++) {
+                float[] b = eBuf[c]; int w = eW[c]; double d = b[w], out = y[c] + d * eMix;
+                b[w] = (float) (y[c] + d * eFb); eW[c] = (w + 1) % eLen; y[c] = out;
+            }
+            if (wOn && ch == 2) { double m = (y[0] + y[1]) * 0.5, s = (y[0] - y[1]) * 0.5 * wAmt; y[0] = m + s; y[1] = m - s; }
+        }
+
+        private static double bacaInterp(float[] b, int w, double delay) {
+            double rp = w - delay; while (rp < 0) rp += b.length;
+            int i0 = (int) rp % b.length, i1 = (i0 + 1) % b.length; double fr = rp - (int) rp;
+            return b[i0] + (b[i1] - b[i0]) * fr;
+        }
+    }
 
     /** Sisa narasi yang belum tercampur, dalam detik (untuk diagnostik). */
     public double narasiDetik() {
