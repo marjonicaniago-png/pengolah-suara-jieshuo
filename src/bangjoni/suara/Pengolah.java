@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.23";
+    public static final String VERSI = "3.24";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -50,7 +50,9 @@ public class Pengolah {
     private int neuralRekam = 0;    // penyaring neural saat merekam (percobaan): 0 mati, 1 ringan, 2 sedang, 3 penuh
     private int air = 0;            // mode air/kerumunan (spectral subtraction): 0 mati, 1 ringan, 2 sedang, 3 penuh
     // Efek suara cantik: nilai 0..100 persen (0 = mati)
-    private double eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, gaung = 0, gema = 0, lebar = 0;
+    private double eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, lebar = 0;
+    private double gJumlah = 0, gJeda = 0, gPanjang = 0, gUkuran = 0, gGelap = 0, gRendah = 0, gRapat = 0, gMod = 0;
+    private double eJumlah = 0, eJarak = 0, ePantul = 0, eCerah = 0, ePingpong = 0;
     private Cantik cantikFx;
 
     // ---------------- Keadaan ----------------
@@ -149,9 +151,20 @@ public class Pengolah {
         else if ("kompvok".equals(kunci)) kompVok = nilai;
         else if ("hangat".equals(kunci)) hangat = nilai;
         else if ("chorus".equals(kunci)) chorus = nilai;
-        else if ("gaung".equals(kunci)) gaung = nilai;
-        else if ("gema".equals(kunci)) gema = nilai;
         else if ("lebar".equals(kunci)) lebar = nilai;
+        else if ("gjumlah".equals(kunci)) gJumlah = nilai;
+        else if ("gjeda".equals(kunci)) gJeda = nilai;
+        else if ("gpanjang".equals(kunci)) gPanjang = nilai;
+        else if ("gukuran".equals(kunci)) gUkuran = nilai;
+        else if ("ggelap".equals(kunci)) gGelap = nilai;
+        else if ("grendah".equals(kunci)) gRendah = nilai;
+        else if ("grapat".equals(kunci)) gRapat = nilai;
+        else if ("gmod".equals(kunci)) gMod = nilai;
+        else if ("ejumlah".equals(kunci)) eJumlah = nilai;
+        else if ("ejarak".equals(kunci)) eJarak = nilai;
+        else if ("epantul".equals(kunci)) ePantul = nilai;
+        else if ("ecerah".equals(kunci)) eCerah = nilai;
+        else if ("epingpong".equals(kunci)) ePingpong = nilai;
     }
 
     public void siapkan() {
@@ -299,8 +312,16 @@ public class Pengolah {
         sisaIdx = -1;
         y = new double[ch];
         // Efek suara cantik: dibuat kalau ada yang menyala
-        if (eqVok > 0 || kompVok > 0 || hangat > 0 || chorus > 0 || gaung > 0 || gema > 0 || (lebar > 0 && ch == 2)) {
-            cantikFx = new Cantik(sr, ch, eqVok / 100, kompVok / 100, hangat / 100, chorus / 100, gaung / 100, gema / 100, lebar / 100);
+        if (eqVok > 0 || kompVok > 0 || hangat > 0 || chorus > 0 || gJumlah > 0 || eJumlah > 0 || (lebar > 0 && ch == 2)) {
+            double[] pr = new double[Cantik.P_N];
+            pr[Cantik.P_EQ] = eqVok / 100; pr[Cantik.P_KOMP] = kompVok / 100; pr[Cantik.P_HANGAT] = hangat / 100;
+            pr[Cantik.P_CHORUS] = chorus / 100; pr[Cantik.P_LEBAR] = lebar / 100;
+            pr[Cantik.P_GJUMLAH] = gJumlah / 100; pr[Cantik.P_GJEDA] = gJeda / 100; pr[Cantik.P_GPANJANG] = gPanjang / 100;
+            pr[Cantik.P_GUKURAN] = gUkuran / 100; pr[Cantik.P_GGELAP] = gGelap / 100; pr[Cantik.P_GRENDAH] = gRendah / 100;
+            pr[Cantik.P_GRAPAT] = gRapat / 100; pr[Cantik.P_GMOD] = gMod / 100;
+            pr[Cantik.P_EJUMLAH] = eJumlah / 100; pr[Cantik.P_EJARAK] = eJarak / 100; pr[Cantik.P_EPANTUL] = ePantul / 100;
+            pr[Cantik.P_ECERAH] = eCerah / 100; pr[Cantik.P_EPINGPONG] = ePingpong / 100;
+            cantikFx = new Cantik(sr, ch, pr);
         } else {
             cantikFx = null;
         }
@@ -735,18 +756,27 @@ public class Pengolah {
         }
     }
     static final class Cantik {
+        // Indeks parameter (0..1). Gaung & gema kini punya kendali terpisah.
+        static final int P_EQ = 0, P_KOMP = 1, P_HANGAT = 2, P_CHORUS = 3,
+            P_GJUMLAH = 4, P_GJEDA = 5, P_GPANJANG = 6, P_GUKURAN = 7, P_GGELAP = 8, P_GRENDAH = 9, P_GRAPAT = 10, P_GMOD = 11,
+            P_EJUMLAH = 12, P_EJARAK = 13, P_EPANTUL = 14, P_ECERAH = 15, P_EPINGPONG = 16, P_LEBAR = 17, P_N = 18;
+
         final int sr, ch;
         BqVok[] eqHp, eqPres, eqAir; boolean eqOn = false;
         boolean kOn = false; double kThreshDb, kRatio, kAtt, kRel, kMakeup, kEnv = 1e-9, kGain = 1;
         boolean hOn = false; double hDrive = 1, hMix = 0, hNorm = 1;
         boolean cOn = false; float[][] cBuf; int[] cW; int cLen; double cRate, cDepthS, cBaseS, cMix, cPhase = 0, cPhase2 = 0;
+        // Gaung (hall) dengan parameter terpisah
         boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry; float[][] gPre; int[] gPreW; int gPreLen;
-        boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix; double[] eLpState; double eDamp = 0.3;
+        boolean gLowOn = false; double gHpA; double[] gHpX, gHpY;        // potong rendah (one-pole high-pass pada ekor)
+        boolean gModOn = false; float[][] gmBuf; int[] gmW; int gmLen; double gmBaseS, gmDepthS, gmRate, gmPhase = 0; // modulasi
+        // Gema (echo) dengan parameter terpisah
+        boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix, eDamp = 0.3, ePp = 0; double[] eLpState;
         boolean wOn = false; double wAmt = 1;
 
-        // p* = intensitas kontinu 0..1 (0 = mati). Parameter diinterpolasi mulus.
-        Cantik(int sr, int ch, double pEq, double pKomp, double pHangat, double pChorus, double pGaung, double pGema, double pLebar) {
+        Cantik(int sr, int ch, double[] p) {
             this.sr = sr; this.ch = ch;
+            double pEq = p[P_EQ], pKomp = p[P_KOMP], pHangat = p[P_HANGAT], pChorus = p[P_CHORUS], pLebar = p[P_LEBAR];
             if (pEq > 0) {
                 eqOn = true;
                 double pres = pEq * 5, air = pEq * 4;
@@ -773,26 +803,47 @@ public class Pengolah {
                 cRate = 0.8 + pChorus * 0.6;
                 cLen = (int) (cBaseS + cDepthS) + 4; cBuf = new float[ch][cLen]; cW = new int[ch];
             }
-            if (pGaung > 0) {
-                // Hall: 8 comb + 4 allpass (Freeverb), pre-delay, ukuran ruang membesar mulus dengan intensitas.
+            // ---- GAUNG: jumlah, jeda awal, panjang ekor, ukuran, kehangatan(redam), potong rendah, kerapatan, modulasi ----
+            if (p[P_GJUMLAH] > 0) {
                 gOn = true;
-                double room = 0.80 + pGaung * 0.12;   // 0.80 .. 0.92 (ekor makin panjang; aula megah tapi tak tak-berujung)
-                double damp = 0.25;
-                double size = 1.0 + pGaung * 1.4;      // 1.0 .. 2.4 (ruang makin besar)
-                gWet = pGaung * 0.6; gDry = 0.9;
-                double preMs = 0.01 + pGaung * 0.03;   // 10 .. 40 ms
+                double jumlah = p[P_GJUMLAH], panjang = p[P_GPANJANG], ukuran = p[P_GUKURAN];
+                double gelap = p[P_GGELAP], jeda = p[P_GJEDA], rendah = p[P_GRENDAH], rapat = p[P_GRAPAT], mod = p[P_GMOD];
+                double room = 0.70 + panjang * 0.26;   // 0.70..0.96: panjang ekor (RT60) terpisah dari ukuran
+                double damp = 0.15 + gelap * 0.60;      // 0.15..0.75: makin gelap, nada tinggi makin diredam
+                double size = 0.7 + ukuran * 1.8;       // 0.7..2.5: ukuran ruang
+                double apFb = 0.40 + rapat * 0.35;      // 0.40..0.75: kerapatan (difusi) ekor
+                gWet = jumlah * 0.65; gDry = 0.9;
+                double preMs = 0.005 + jeda * 0.075;    // 5..80 ms: jeda awal
                 gPreLen = (int) (preMs * sr) + 1; gPre = new float[ch][gPreLen]; gPreW = new int[ch];
                 int[] combTune = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617}, apTune = {556, 441, 341, 225};
                 combs = new Comb[ch][combTune.length]; aps = new Allpass[ch][apTune.length];
                 for (int c = 0; c < ch; c++) {
-                    int off = (int) Math.round(c * 23 * size); // stereo spread
+                    int off = (int) Math.round(c * 23 * size); // sebaran stereo
                     for (int i = 0; i < combTune.length; i++) combs[c][i] = new Comb((int) Math.round((combTune[i] * size + off) * sr / 44100.0), room, damp);
-                    for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] * size + off) * sr / 44100.0), 0.5);
+                    for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] * size + off) * sr / 44100.0), apFb);
+                }
+                if (rendah > 0) {
+                    gLowOn = true;
+                    double lowHz = 40 + rendah * 260;   // 40..300 Hz
+                    gHpA = Math.exp(-2 * Math.PI * lowHz / sr);
+                    gHpX = new double[ch]; gHpY = new double[ch];
+                }
+                if (mod > 0) {
+                    gModOn = true;
+                    gmBaseS = 0.0015 * sr; gmDepthS = mod * 0.0006 * sr;  // getaran halus pada ekor (anti-logam)
+                    gmRate = 0.6 + mod * 0.8;
+                    gmLen = (int) (gmBaseS + gmDepthS) + 4; gmBuf = new float[ch][gmLen]; gmW = new int[ch];
                 }
             }
-            if (pGema > 0) {
-                eOn = true; double delS = (0.1 + pGema * 0.17) * sr;   // 100 .. 270 ms
-                eFb = pGema * 0.55; eMix = pGema * 0.45;
+            // ---- GEMA: jumlah, jarak antar pantul, banyak pantul, kecerahan, pingpong ----
+            if (p[P_EJUMLAH] > 0) {
+                eOn = true;
+                double jumlah = p[P_EJUMLAH], jarak = p[P_EJARAK], pantul = p[P_EPANTUL], cerah = p[P_ECERAH];
+                eMix = jumlah * 0.5;
+                double delS = (0.05 + jarak * 0.35) * sr;  // 50..400 ms
+                eFb = pantul * 0.7;                        // banyak pantulan
+                eDamp = 0.1 + cerah * 0.6;                 // 0.1 gelap .. 0.7 cerah
+                ePp = p[P_EPINGPONG];                      // pingpong kiri-kanan (stereo)
                 eLen = (int) delS + 4; eBuf = new float[ch][eLen]; eW = new int[ch]; eLpState = new double[ch];
             }
             if (pLebar > 0 && ch == 2) { wOn = true; wAmt = 1 + pLebar * 1.0; } // 1 .. 2
@@ -821,19 +872,43 @@ public class Pengolah {
                     cW[c] = (w + 1) % cLen;
                 }
             }
-            if (gOn) for (int c = 0; c < ch; c++) {
-                double dry = y[c];
-                float[] pb = gPre[c]; int pw = gPreW[c];
-                double pre = pb[pw]; pb[pw] = (float) dry; gPreW[c] = (pw + 1) % gPreLen; // jeda awal (pre-delay)
-                double in = pre * 0.015, acc = 0;
-                for (Comb cm : combs[c]) acc += cm.proses(in);
-                for (Allpass ap : aps[c]) acc = ap.proses(acc);
-                y[c] = dry * gDry + acc * gWet;
+            if (gOn) {
+                if (gModOn) { gmPhase += 2 * Math.PI * gmRate / sr; if (gmPhase > 2 * Math.PI) gmPhase -= 2 * Math.PI; }
+                for (int c = 0; c < ch; c++) {
+                    double dry = y[c];
+                    float[] pb = gPre[c]; int pw = gPreW[c];
+                    double pre = pb[pw]; pb[pw] = (float) dry; gPreW[c] = (pw + 1) % gPreLen; // jeda awal
+                    double in = pre * 0.015, acc = 0;
+                    for (Comb cm : combs[c]) acc += cm.proses(in);
+                    for (Allpass ap : aps[c]) acc = ap.proses(acc);
+                    if (gModOn) { // getaran halus: tunda pecahan ber-LFO
+                        float[] mb = gmBuf[c]; int mw = gmW[c]; mb[mw] = (float) acc;
+                        double dd = gmBaseS + gmDepthS * 0.5 * (1 + Math.sin(gmPhase + (c == 1 ? Math.PI / 2 : 0)));
+                        acc = bacaInterp(mb, mw, dd); gmW[c] = (mw + 1) % gmLen;
+                    }
+                    if (gLowOn) { // potong rendah pada ekor (one-pole high-pass)
+                        double hp = gHpA * (gHpY[c] + acc - gHpX[c]); gHpX[c] = acc; gHpY[c] = hp; acc = hp;
+                    }
+                    y[c] = dry * gDry + acc * gWet;
+                }
             }
-            if (eOn) for (int c = 0; c < ch; c++) {
-                float[] b = eBuf[c]; int w = eW[c]; double d = b[w], out = y[c] + d * eMix;
-                eLpState[c] += eDamp * (d - eLpState[c]); // pantulan meredup tiap ulang
-                b[w] = (float) (y[c] + eLpState[c] * eFb); eW[c] = (w + 1) % eLen; y[c] = out;
+            if (eOn) {
+                if (ch == 2) {
+                    float[] b0 = eBuf[0], b1 = eBuf[1]; int w0 = eW[0], w1 = eW[1];
+                    double d0 = b0[w0], d1 = b1[w1];
+                    double o0 = y[0] + d0 * eMix, o1 = y[1] + d1 * eMix;
+                    eLpState[0] += eDamp * (d0 - eLpState[0]);
+                    eLpState[1] += eDamp * (d1 - eLpState[1]);
+                    double f0 = ePp > 0 ? (eLpState[1] * ePp + eLpState[0] * (1 - ePp)) : eLpState[0];
+                    double f1 = ePp > 0 ? (eLpState[0] * ePp + eLpState[1] * (1 - ePp)) : eLpState[1];
+                    b0[w0] = (float) (y[0] + f0 * eFb); eW[0] = (w0 + 1) % eLen;
+                    b1[w1] = (float) (y[1] + f1 * eFb); eW[1] = (w1 + 1) % eLen;
+                    y[0] = o0; y[1] = o1;
+                } else {
+                    float[] b = eBuf[0]; int w = eW[0]; double d = b[w], out = y[0] + d * eMix;
+                    eLpState[0] += eDamp * (d - eLpState[0]);
+                    b[w] = (float) (y[0] + eLpState[0] * eFb); eW[0] = (w + 1) % eLen; y[0] = out;
+                }
             }
             if (wOn && ch == 2) { double m = (y[0] + y[1]) * 0.5, s = (y[0] - y[1]) * 0.5 * wAmt; y[0] = m + s; y[1] = m - s; }
         }
