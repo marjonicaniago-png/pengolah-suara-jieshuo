@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.21";
+    public static final String VERSI = "3.22";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -740,8 +740,8 @@ public class Pengolah {
         boolean kOn = false; double kThreshDb, kRatio, kAtt, kRel, kMakeup, kEnv = 1e-9, kGain = 1;
         boolean hOn = false; double hDrive = 1, hMix = 0, hNorm = 1;
         boolean cOn = false; float[][] cBuf; int[] cW; int cLen; double cRate, cDepthS, cBaseS, cMix, cPhase = 0, cPhase2 = 0;
-        boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry;
-        boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix;
+        boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry; float[][] gPre; int[] gPreW; int gPreLen;
+        boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix; double[] eLpState; double eDamp = 0.3;
         boolean wOn = false; double wAmt = 1;
 
         Cantik(int sr, int ch, int eqVok, int kompVok, int hangat, int chorus, int gaung, int gema, int lebar) {
@@ -774,20 +774,25 @@ public class Pengolah {
                 cLen = (int) (cBaseS + cDepthS) + 4; cBuf = new float[ch][cLen]; cW = new int[ch];
             }
             if (gaung > 0) {
-                gOn = true; double room = gaung >= 3 ? 0.86 : gaung == 2 ? 0.82 : 0.76, damp = 0.2;
-                gWet = gaung >= 3 ? 0.5 : gaung == 2 ? 0.38 : 0.25; gDry = 1 - gWet * 0.3;
-                int[] combTune = {1116, 1188, 1277, 1356}, apTune = {556, 441};
+                // Hall: 8 comb + 4 allpass (Freeverb), pre-delay, ukuran ruang membesar per tingkat.
+                gOn = true;
+                double room = gaung >= 3 ? 0.94 : gaung == 2 ? 0.90 : 0.84, damp = 0.25;
+                double size = gaung >= 3 ? 2.2 : gaung == 2 ? 1.5 : 1.0;
+                gWet = gaung >= 3 ? 0.55 : gaung == 2 ? 0.42 : 0.3; gDry = 0.9;
+                double preMs = gaung >= 3 ? 0.035 : gaung == 2 ? 0.025 : 0.015;
+                gPreLen = (int) (preMs * sr) + 1; gPre = new float[ch][gPreLen]; gPreW = new int[ch];
+                int[] combTune = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617}, apTune = {556, 441, 341, 225};
                 combs = new Comb[ch][combTune.length]; aps = new Allpass[ch][apTune.length];
                 for (int c = 0; c < ch; c++) {
-                    int off = c * 23;
-                    for (int i = 0; i < combTune.length; i++) combs[c][i] = new Comb((int) Math.round((combTune[i] + off) * sr / 44100.0), room, damp);
-                    for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] + off) * sr / 44100.0), 0.5);
+                    int off = (int) Math.round(c * 23 * size); // stereo spread
+                    for (int i = 0; i < combTune.length; i++) combs[c][i] = new Comb((int) Math.round((combTune[i] * size + off) * sr / 44100.0), room, damp);
+                    for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] * size + off) * sr / 44100.0), 0.5);
                 }
             }
             if (gema > 0) {
                 eOn = true; double delS = (gema >= 3 ? 0.25 : gema == 2 ? 0.18 : 0.12) * sr;
                 eFb = gema >= 3 ? 0.5 : gema == 2 ? 0.35 : 0.2; eMix = gema >= 3 ? 0.4 : gema == 2 ? 0.3 : 0.2;
-                eLen = (int) delS + 4; eBuf = new float[ch][eLen]; eW = new int[ch];
+                eLen = (int) delS + 4; eBuf = new float[ch][eLen]; eW = new int[ch]; eLpState = new double[ch];
             }
             if (lebar > 0 && ch == 2) { wOn = true; wAmt = lebar >= 3 ? 1.9 : lebar == 2 ? 1.5 : 1.2; }
         }
@@ -816,14 +821,18 @@ public class Pengolah {
                 }
             }
             if (gOn) for (int c = 0; c < ch; c++) {
-                double in = y[c] * 0.25, acc = 0;
+                double dry = y[c];
+                float[] pb = gPre[c]; int pw = gPreW[c];
+                double pre = pb[pw]; pb[pw] = (float) dry; gPreW[c] = (pw + 1) % gPreLen; // jeda awal (pre-delay)
+                double in = pre * 0.015, acc = 0;
                 for (Comb cm : combs[c]) acc += cm.proses(in);
                 for (Allpass ap : aps[c]) acc = ap.proses(acc);
-                y[c] = y[c] * gDry + acc * gWet;
+                y[c] = dry * gDry + acc * gWet;
             }
             if (eOn) for (int c = 0; c < ch; c++) {
                 float[] b = eBuf[c]; int w = eW[c]; double d = b[w], out = y[c] + d * eMix;
-                b[w] = (float) (y[c] + d * eFb); eW[c] = (w + 1) % eLen; y[c] = out;
+                eLpState[c] += eDamp * (d - eLpState[c]); // pantulan meredup tiap ulang
+                b[w] = (float) (y[c] + eLpState[c] * eFb); eW[c] = (w + 1) % eLen; y[c] = out;
             }
             if (wOn && ch == 2) { double m = (y[0] + y[1]) * 0.5, s = (y[0] - y[1]) * 0.5 * wAmt; y[0] = m + s; y[1] = m - s; }
         }
