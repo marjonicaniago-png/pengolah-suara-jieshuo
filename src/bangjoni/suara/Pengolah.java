@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.22";
+    public static final String VERSI = "3.23";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -49,8 +49,8 @@ public class Pengolah {
     private boolean suaraOrang = false; // utamakan suara manusia
     private int neuralRekam = 0;    // penyaring neural saat merekam (percobaan): 0 mati, 1 ringan, 2 sedang, 3 penuh
     private int air = 0;            // mode air/kerumunan (spectral subtraction): 0 mati, 1 ringan, 2 sedang, 3 penuh
-    // Efek suara cantik (0 mati, 1 ringan, 2 sedang, 3 kuat)
-    private int eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, gaung = 0, gema = 0, lebar = 0;
+    // Efek suara cantik: nilai 0..100 persen (0 = mati)
+    private double eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, gaung = 0, gema = 0, lebar = 0;
     private Cantik cantikFx;
 
     // ---------------- Keadaan ----------------
@@ -145,13 +145,13 @@ public class Pengolah {
         else if ("suaraorang".equals(kunci)) suaraOrang = nilai != 0;
         else if ("neuralrekam".equals(kunci)) neuralRekam = (int) nilai;
         else if ("air".equals(kunci)) air = (int) nilai;
-        else if ("eqvok".equals(kunci)) eqVok = (int) nilai;
-        else if ("kompvok".equals(kunci)) kompVok = (int) nilai;
-        else if ("hangat".equals(kunci)) hangat = (int) nilai;
-        else if ("chorus".equals(kunci)) chorus = (int) nilai;
-        else if ("gaung".equals(kunci)) gaung = (int) nilai;
-        else if ("gema".equals(kunci)) gema = (int) nilai;
-        else if ("lebar".equals(kunci)) lebar = (int) nilai;
+        else if ("eqvok".equals(kunci)) eqVok = nilai;
+        else if ("kompvok".equals(kunci)) kompVok = nilai;
+        else if ("hangat".equals(kunci)) hangat = nilai;
+        else if ("chorus".equals(kunci)) chorus = nilai;
+        else if ("gaung".equals(kunci)) gaung = nilai;
+        else if ("gema".equals(kunci)) gema = nilai;
+        else if ("lebar".equals(kunci)) lebar = nilai;
     }
 
     public void siapkan() {
@@ -300,7 +300,7 @@ public class Pengolah {
         y = new double[ch];
         // Efek suara cantik: dibuat kalau ada yang menyala
         if (eqVok > 0 || kompVok > 0 || hangat > 0 || chorus > 0 || gaung > 0 || gema > 0 || (lebar > 0 && ch == 2)) {
-            cantikFx = new Cantik(sr, ch, eqVok, kompVok, hangat, chorus, gaung, gema, lebar);
+            cantikFx = new Cantik(sr, ch, eqVok / 100, kompVok / 100, hangat / 100, chorus / 100, gaung / 100, gema / 100, lebar / 100);
         } else {
             cantikFx = null;
         }
@@ -744,11 +744,12 @@ public class Pengolah {
         boolean eOn = false; float[][] eBuf; int[] eW; int eLen; double eFb, eMix; double[] eLpState; double eDamp = 0.3;
         boolean wOn = false; double wAmt = 1;
 
-        Cantik(int sr, int ch, int eqVok, int kompVok, int hangat, int chorus, int gaung, int gema, int lebar) {
+        // p* = intensitas kontinu 0..1 (0 = mati). Parameter diinterpolasi mulus.
+        Cantik(int sr, int ch, double pEq, double pKomp, double pHangat, double pChorus, double pGaung, double pGema, double pLebar) {
             this.sr = sr; this.ch = ch;
-            if (eqVok > 0) {
+            if (pEq > 0) {
                 eqOn = true;
-                double pres = eqVok >= 3 ? 5 : eqVok == 2 ? 3.5 : 2, air = eqVok >= 3 ? 4 : eqVok == 2 ? 3 : 2;
+                double pres = pEq * 5, air = pEq * 4;
                 eqHp = new BqVok[ch]; eqPres = new BqVok[ch]; eqAir = new BqVok[ch];
                 for (int c = 0; c < ch; c++) {
                     eqHp[c] = new BqVok(); eqHp[c].highPass(sr, 85, 0.707);
@@ -756,30 +757,30 @@ public class Pengolah {
                     eqAir[c] = new BqVok(); eqAir[c].highShelf(sr, 9000, air);
                 }
             }
-            if (kompVok > 0) {
+            if (pKomp > 0) {
                 kOn = true;
-                kThreshDb = kompVok >= 3 ? -24 : kompVok == 2 ? -20 : -16;
-                kRatio = kompVok >= 3 ? 4 : kompVok == 2 ? 3 : 2;
-                kMakeup = kompVok >= 3 ? 6 : kompVok == 2 ? 4 : 2;
+                kThreshDb = -12 - pKomp * 14;   // -12 .. -26 dB
+                kRatio = 1.5 + pKomp * 3.5;      // 1.5 .. 5
+                kMakeup = pKomp * 7;             // 0 .. 7 dB
                 kAtt = 1 - Math.exp(-1.0 / (0.005 * sr)); kRel = 1 - Math.exp(-1.0 / (0.150 * sr));
             }
-            if (hangat > 0) {
-                hOn = true; hDrive = hangat >= 3 ? 3 : hangat == 2 ? 2 : 1.5;
-                hMix = hangat >= 3 ? 0.5 : hangat == 2 ? 0.35 : 0.2; hNorm = Math.tanh(hDrive);
+            if (pHangat > 0) {
+                hOn = true; hDrive = 1 + pHangat * 2.5; hMix = pHangat * 0.55; hNorm = Math.tanh(hDrive);
             }
-            if (chorus > 0) {
-                cOn = true; cMix = chorus >= 3 ? 0.5 : chorus == 2 ? 0.4 : 0.3;
-                cDepthS = (chorus >= 3 ? 0.009 : chorus == 2 ? 0.007 : 0.005) * sr; cBaseS = 0.022 * sr;
-                cRate = chorus >= 3 ? 1.2 : chorus == 2 ? 1.0 : 0.8;
+            if (pChorus > 0) {
+                cOn = true; cMix = pChorus * 0.5;
+                cDepthS = (0.004 + pChorus * 0.006) * sr; cBaseS = 0.022 * sr;
+                cRate = 0.8 + pChorus * 0.6;
                 cLen = (int) (cBaseS + cDepthS) + 4; cBuf = new float[ch][cLen]; cW = new int[ch];
             }
-            if (gaung > 0) {
-                // Hall: 8 comb + 4 allpass (Freeverb), pre-delay, ukuran ruang membesar per tingkat.
+            if (pGaung > 0) {
+                // Hall: 8 comb + 4 allpass (Freeverb), pre-delay, ukuran ruang membesar mulus dengan intensitas.
                 gOn = true;
-                double room = gaung >= 3 ? 0.94 : gaung == 2 ? 0.90 : 0.84, damp = 0.25;
-                double size = gaung >= 3 ? 2.2 : gaung == 2 ? 1.5 : 1.0;
-                gWet = gaung >= 3 ? 0.55 : gaung == 2 ? 0.42 : 0.3; gDry = 0.9;
-                double preMs = gaung >= 3 ? 0.035 : gaung == 2 ? 0.025 : 0.015;
+                double room = 0.80 + pGaung * 0.12;   // 0.80 .. 0.92 (ekor makin panjang; aula megah tapi tak tak-berujung)
+                double damp = 0.25;
+                double size = 1.0 + pGaung * 1.4;      // 1.0 .. 2.4 (ruang makin besar)
+                gWet = pGaung * 0.6; gDry = 0.9;
+                double preMs = 0.01 + pGaung * 0.03;   // 10 .. 40 ms
                 gPreLen = (int) (preMs * sr) + 1; gPre = new float[ch][gPreLen]; gPreW = new int[ch];
                 int[] combTune = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617}, apTune = {556, 441, 341, 225};
                 combs = new Comb[ch][combTune.length]; aps = new Allpass[ch][apTune.length];
@@ -789,12 +790,12 @@ public class Pengolah {
                     for (int i = 0; i < apTune.length; i++) aps[c][i] = new Allpass((int) Math.round((apTune[i] * size + off) * sr / 44100.0), 0.5);
                 }
             }
-            if (gema > 0) {
-                eOn = true; double delS = (gema >= 3 ? 0.25 : gema == 2 ? 0.18 : 0.12) * sr;
-                eFb = gema >= 3 ? 0.5 : gema == 2 ? 0.35 : 0.2; eMix = gema >= 3 ? 0.4 : gema == 2 ? 0.3 : 0.2;
+            if (pGema > 0) {
+                eOn = true; double delS = (0.1 + pGema * 0.17) * sr;   // 100 .. 270 ms
+                eFb = pGema * 0.55; eMix = pGema * 0.45;
                 eLen = (int) delS + 4; eBuf = new float[ch][eLen]; eW = new int[ch]; eLpState = new double[ch];
             }
-            if (lebar > 0 && ch == 2) { wOn = true; wAmt = lebar >= 3 ? 1.9 : lebar == 2 ? 1.5 : 1.2; }
+            if (pLebar > 0 && ch == 2) { wOn = true; wAmt = 1 + pLebar * 1.0; } // 1 .. 2
         }
 
         void proses(double[] y, int ch) {
