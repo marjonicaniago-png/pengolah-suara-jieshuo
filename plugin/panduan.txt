@@ -58,15 +58,21 @@ Menu ini muncul setiap kali plugin dijalankan saat merekam. Rekaman sudah dijeda
 Catatan: selama dijeda dan ditutup, rekaman tetap aman selama plugin masih ada di ingatan HP. Kalau HP menutup plugin karena kehabisan memori setelah dijeda terlalu lama, bagian yang sudah terekam tetap tersimpan, tapi mungkin tidak bisa disambung ke file yang sama. Jadi jangan dijeda berjam-jam.
 
 ## Skenario rekam
-Skenario adalah paket cepat di menu Sumber Audio. Sekali pilih, ia menyetel sumber mikrofon, pengunci, jarak, dan gaya suara sekaligus untuk satu keperluan.
+Skenario adalah paket cepat di menu Sumber Audio. Sekali pilih, ia menyetel semuanya sekaligus untuk satu keperluan: sumber mikrofon, pengunci, jarak, Gaya suara, Preset efek, dan saluran. Jadi cukup satu ketukan. Kalau Anda ubah Gaya suara atau Preset efek atau slider efek sendiri, skenario otomatis pindah ke Bebas.
 
 - Bebas: pakai setelan Anda sendiri, tidak mengubah apa-apa.
-- Kajian: satu mikrofon, jamaah yang agak jauh tetap ditutup supaya fokus ke pembicara.
-- Wawancara: suara dekat dan agak jauh sama-sama masuk, cocok untuk tanya jawab antara pembicara dan penanya.
-- Tutorial: untuk merekam sambil suara TTS HP berbunyi. Peredam gema dan pengunci dimatikan supaya suara TTS dari speaker ikut terekam bersama suara Anda.
-- Nasyid: stereo, tanpa pengunci, untuk nyanyian atau musik.
+- Kajian: satu mikrofon, jamaah yang agak jauh tetap ditutup supaya fokus ke pembicara. Tanpa efek.
+- Wawancara: suara dekat dan agak jauh sama-sama masuk, cocok untuk tanya jawab. Tanpa efek.
+- Ruangan: rekaman ruang umum yang seimbang, dengan sedikit kesan ruang.
+- Tutorial dan Tutorial narasi: untuk merekam sambil suara TTS HP berbunyi.
+- Nasyid: stereo, suara alami tanpa efek.
+- Nasyid merdu: nasyid plus efek cantik lembut, gaung aula dan chorus.
+- Vokal plat, Aula, Masjid Agung, Panggung: stereo dengan gaung sesuai namanya, dari ruang kecil sampai sangat luas.
+- Pasar, Bengkel sepeda motor, Jalan raya: untuk tempat ribut. Peredam bising dikuatkan, potong rendah dinaikkan, fokus ke suara dekat. Pilih tempatnya, selebihnya otomatis.
 
-Catatan tentang tutorial: suara TTS tidak bisa diambil langsung dari dalam HP, jadi caranya TTS keluar lewat speaker lalu ditangkap mikrofon. Pastikan speaker cukup keras dan HP tidak terlalu jauh.
+Catatan tempat ribut: angin kencang tak bisa dihilangkan total, bahkan di perekam mahal. Tutupi HP dari arah angin, dan dekatkan ke sumber suara.
+
+Catatan tutorial: suara TTS tidak bisa diambil langsung dari dalam HP, jadi caranya TTS keluar lewat speaker lalu ditangkap mikrofon. Pastikan speaker cukup keras dan HP tidak terlalu jauh.
 
 ## Format file dan ukuran
 Pilih format di menu Sumber Audio. Perkiraan ukuran per menit:
@@ -100,6 +106,42 @@ Pengaturan satu per satu:
 - Penguat suara digital, 0 sampai plus 12: mengeraskan seluruh rekaman. Pembatas anti pecah selalu aktif.
 - Penyamaan volume: suara pelan diangkat, suara keras ditahan.
 - Fade masuk dan keluar: awal dan akhir masuk perlahan.
+
+## Efek suara cantik
+Efek cantik memperindah suara untuk nasyid dan vokal. Ada di menu Lanjutan, dibagi tiga submenu: Preset dan Suara, Gaung, dan Gema. Semua bekerja hanya kalau Aktifkan pengolah suara dicentang.
+
+Preset efek adalah cara tercepat. Sekali pilih, semua slider efek disetel ke nilai acuan yang pas:
+- Mati: tanpa efek.
+- Vokal dekat: ruang kecil yang intim, ekor pendek sekitar 0,6 detik.
+- Plat vokal: terang dan menonjol, ekor sekitar 1,2 detik.
+- Aula: megah dan lapang, ekor sekitar 2 detik.
+- Masjid Agung: sangat luas dan khusyuk, ekor sekitar 5 detik.
+- Panggung: aula sedang.
+- Nasyid merdu: vokal lembut berpadu gaung dan chorus.
+
+Langkah slider mengatur tiap ketukan tombol volume menaikkan atau menurunkan berapa persen: 1, 2, 5, atau 10.
+
+Penataan suara:
+- Equalizer vokal: kejernihan. Memotong gemuruh, memotong bagian keruh di 300 Hz, menambah kejelasan di 3,5 kHz, dan sedikit udara di atas. Ini kurva vokal standar.
+- Kompresor vokal: meratakan keras-pelan seperti di studio.
+- Kehangatan: menghangatkan suara.
+- Chorus: menggandakan suara jadi lebih tebal.
+
+Gaung atau kesan ruang, tiap bagian bisa diatur sendiri:
+- Jumlah: banyaknya gaung.
+- Jeda awal: jarak sebelum gaung muncul.
+- Panjang ekor: lama gaung menggema.
+- Ukuran ruang: besar kecilnya ruang.
+- Kehangatan: meredam nada tinggi, makin gelap makin hangat.
+- Potong rendah: membuang dengung bawah pada ekor.
+- Kerapatan: kehalusan ekor.
+- Modulasi: getaran halus supaya tidak terdengar seperti logam.
+- Lebar stereo: melebarkan ekor gaung ke kiri-kanan, suara utama tetap di tengah. Hanya pada rekaman stereo. Jangan dimaksimalkan supaya tetap aman kalau diputar mono.
+
+Gema atau pantulan:
+- Jumlah, Jarak antar pantul, Banyak pantul, Kecerahan, dan Pingpong kiri-kanan untuk stereo.
+
+Pelebar stereo di akhir melebarkan seluruh suara, beda dari lebar gaung yang hanya ekornya.
 
 ## Pengendalian kebisingan
 Bagian ini untuk meredam bising dan suara jauh.
@@ -185,8 +227,39 @@ Tes bandingkan 7 detik, di bagian Tindakan, untuk mendengar hasil olahan sebelum
 1. Atur pengolah suara, lalu ketuk Tes bandingkan.
 2. Tunggu bunyi tanda, diam 2 detik, lalu bicara biasa.
 3. Hasil diputar dua kali: Sebelum diolah, lalu Sesudah diolah.
-4. Plugin membacakan tingkat bising sebelum dan sesudah diolah.
+4. Plugin membacakan tingkat level suara Anda (sangat pelan, pelan, bagus, kuat tapi aman, atau terlalu keras), lalu tingkat bising sebelum dan sesudah diolah.
 5. Ubah pengaturan, lalu ulangi sampai hasilnya paling enak.
+
+Catatan: kalau Anda hanya ingin mendengar level suara tanpa olahan, matikan Aktifkan pengolah suara, lalu tombol ini berubah jadi Coba mikrofon 5 detik.
+
+## Membersihkan dan merapikan
+Setelah merekam, plugin bisa membersihkan dan merapikan file supaya lebih enak didengar. Ada di menu Hasil dan Berbagi.
+
+- Rapikan setelah rekam: Tanya dulu, Otomatis, atau Jangan.
+- Kualitas hasil rapi: Hemat, Sedang, atau Jernih.
+- Penyaring neural saat merapikan: buang suara seperti air mengalir dan kerumunan. Mati secara bawaan.
+- Ratakan volume hasil bersih.
+- Kejelasan mik jepit: ini EQ khusus untuk mikrofon jepit, bukan mikrofon HP. Mati secara bawaan. Nyalakan hanya kalau Anda benar-benar memakai mikrofon jepit. Kalau dinyalakan untuk rekaman mikrofon HP yang sudah bagus, suara malah berubah warna.
+
+Pembersih bekerja melihat seluruh berkas, jadi lebih bersih daripada saat merekam langsung. Hasilnya file baru berakhiran bersih, aslinya tidak dihapus.
+
+## Patokan setelan
+Daftar acuan dari praktik audio profesional, untuk pegangan saat menyetel sendiri. Nilai bawaan preset kita sudah mengikuti ini.
+
+Equalizer vokal:
+- Potong gemuruh di bawah 80 sampai 100 Hz.
+- Potong bagian keruh atau mud di 200 sampai 400 Hz, kurangi 2 sampai 4 dB.
+- Tambah kejelasan di 3 sampai 5 kHz, naikkan 2 sampai 3 dB.
+- Desis ada di 5 sampai 8 kHz, kurangi kalau tajam.
+- Udara di atas 10 kHz, naikkan sedikit. Aturan umum: naikkan dengan lebar, potong dengan sempit.
+
+Kompresor vokal: rasio 1,5 sampai 3 banding 1 untuk natural, serang 1 sampai 10 md, lepas 30 sampai 50 md.
+
+Chorus: delay 15 sampai 35 md, campuran tipis supaya halus.
+
+Gaung, waktu ekor per ruang: vokal dekat sekitar 0,6 detik, aula sekitar 1,7 sampai 2 detik, katedral atau masjid besar 2 sampai 10 detik. Jeda awal vokal 20 sampai 40 md. Lebar stereo jangan dimaksimalkan.
+
+Gema: jarak antar pantul 50 sampai 400 md. Pingpong menyilang kiri-kanan, khusus stereo.
 
 ## Resep pengaturan
 1. Kajian di masjid, HP di depan ustadz: skenario Kajian, format Opus atau M4A Tinggi, mono. Kalau sering ke masjid yang sama, kalibrasi sekali di sana.

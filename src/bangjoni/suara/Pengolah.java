@@ -19,7 +19,7 @@ package bangjoni.suara;
  */
 public class Pengolah {
 
-    public static final String VERSI = "3.24";
+    public static final String VERSI = "3.25";
 
     // Bobot model neural (dibaca sekali, dipakai bersama)
     private static byte[] NEURAL_BLOB = null;
@@ -53,6 +53,7 @@ public class Pengolah {
     private double eqVok = 0, kompVok = 0, hangat = 0, chorus = 0, lebar = 0;
     private double gJumlah = 0, gJeda = 0, gPanjang = 0, gUkuran = 0, gGelap = 0, gRendah = 0, gRapat = 0, gMod = 0;
     private double eJumlah = 0, eJarak = 0, ePantul = 0, eCerah = 0, ePingpong = 0;
+    private double gLebar = 0;
     private Cantik cantikFx;
 
     // ---------------- Keadaan ----------------
@@ -160,6 +161,7 @@ public class Pengolah {
         else if ("grendah".equals(kunci)) gRendah = nilai;
         else if ("grapat".equals(kunci)) gRapat = nilai;
         else if ("gmod".equals(kunci)) gMod = nilai;
+        else if ("glebar".equals(kunci)) gLebar = nilai;
         else if ("ejumlah".equals(kunci)) eJumlah = nilai;
         else if ("ejarak".equals(kunci)) eJarak = nilai;
         else if ("epantul".equals(kunci)) ePantul = nilai;
@@ -318,7 +320,7 @@ public class Pengolah {
             pr[Cantik.P_CHORUS] = chorus / 100; pr[Cantik.P_LEBAR] = lebar / 100;
             pr[Cantik.P_GJUMLAH] = gJumlah / 100; pr[Cantik.P_GJEDA] = gJeda / 100; pr[Cantik.P_GPANJANG] = gPanjang / 100;
             pr[Cantik.P_GUKURAN] = gUkuran / 100; pr[Cantik.P_GGELAP] = gGelap / 100; pr[Cantik.P_GRENDAH] = gRendah / 100;
-            pr[Cantik.P_GRAPAT] = gRapat / 100; pr[Cantik.P_GMOD] = gMod / 100;
+            pr[Cantik.P_GRAPAT] = gRapat / 100; pr[Cantik.P_GMOD] = gMod / 100; pr[Cantik.P_GLEBAR] = gLebar / 100;
             pr[Cantik.P_EJUMLAH] = eJumlah / 100; pr[Cantik.P_EJARAK] = eJarak / 100; pr[Cantik.P_EPANTUL] = ePantul / 100;
             pr[Cantik.P_ECERAH] = eCerah / 100; pr[Cantik.P_EPINGPONG] = ePingpong / 100;
             cantikFx = new Cantik(sr, ch, pr);
@@ -759,15 +761,15 @@ public class Pengolah {
         // Indeks parameter (0..1). Gaung & gema kini punya kendali terpisah.
         static final int P_EQ = 0, P_KOMP = 1, P_HANGAT = 2, P_CHORUS = 3,
             P_GJUMLAH = 4, P_GJEDA = 5, P_GPANJANG = 6, P_GUKURAN = 7, P_GGELAP = 8, P_GRENDAH = 9, P_GRAPAT = 10, P_GMOD = 11,
-            P_EJUMLAH = 12, P_EJARAK = 13, P_EPANTUL = 14, P_ECERAH = 15, P_EPINGPONG = 16, P_LEBAR = 17, P_N = 18;
+            P_EJUMLAH = 12, P_EJARAK = 13, P_EPANTUL = 14, P_ECERAH = 15, P_EPINGPONG = 16, P_LEBAR = 17, P_GLEBAR = 18, P_N = 19;
 
         final int sr, ch;
-        BqVok[] eqHp, eqPres, eqAir; boolean eqOn = false;
+        BqVok[] eqHp, eqMud, eqPres, eqAir; boolean eqOn = false;
         boolean kOn = false; double kThreshDb, kRatio, kAtt, kRel, kMakeup, kEnv = 1e-9, kGain = 1;
         boolean hOn = false; double hDrive = 1, hMix = 0, hNorm = 1;
         boolean cOn = false; float[][] cBuf; int[] cW; int cLen; double cRate, cDepthS, cBaseS, cMix, cPhase = 0, cPhase2 = 0;
         // Gaung (hall) dengan parameter terpisah
-        boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry; float[][] gPre; int[] gPreW; int gPreLen;
+        boolean gOn = false; Comb[][] combs; Allpass[][] aps; double gWet, gDry, gWidth = 0; float[][] gPre; int[] gPreW; int gPreLen;
         boolean gLowOn = false; double gHpA; double[] gHpX, gHpY;        // potong rendah (one-pole high-pass pada ekor)
         boolean gModOn = false; float[][] gmBuf; int[] gmW; int gmLen; double gmBaseS, gmDepthS, gmRate, gmPhase = 0; // modulasi
         // Gema (echo) dengan parameter terpisah
@@ -779,10 +781,11 @@ public class Pengolah {
             double pEq = p[P_EQ], pKomp = p[P_KOMP], pHangat = p[P_HANGAT], pChorus = p[P_CHORUS], pLebar = p[P_LEBAR];
             if (pEq > 0) {
                 eqOn = true;
-                double pres = pEq * 5, air = pEq * 4;
-                eqHp = new BqVok[ch]; eqPres = new BqVok[ch]; eqAir = new BqVok[ch];
+                double pres = pEq * 5, air = pEq * 4, mud = -pEq * 4; // potong mud 200-400 Hz (kurva vokal standar)
+                eqHp = new BqVok[ch]; eqMud = new BqVok[ch]; eqPres = new BqVok[ch]; eqAir = new BqVok[ch];
                 for (int c = 0; c < ch; c++) {
                     eqHp[c] = new BqVok(); eqHp[c].highPass(sr, 85, 0.707);
+                    eqMud[c] = new BqVok(); eqMud[c].peaking(sr, 300, 1.2, mud);
                     eqPres[c] = new BqVok(); eqPres[c].peaking(sr, 3500, 1.0, pres);
                     eqAir[c] = new BqVok(); eqAir[c].highShelf(sr, 9000, air);
                 }
@@ -813,6 +816,7 @@ public class Pengolah {
                 double size = 0.7 + ukuran * 1.8;       // 0.7..2.5: ukuran ruang
                 double apFb = 0.40 + rapat * 0.35;      // 0.40..0.75: kerapatan (difusi) ekor
                 gWet = jumlah * 0.65; gDry = 0.9;
+                gWidth = p[P_GLEBAR];                   // lebar stereo ekor gaung (M/S, hanya stereo)
                 double preMs = 0.005 + jeda * 0.075;    // 5..80 ms: jeda awal
                 gPreLen = (int) (preMs * sr) + 1; gPre = new float[ch][gPreLen]; gPreW = new int[ch];
                 int[] combTune = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617}, apTune = {556, 441, 341, 225};
@@ -850,7 +854,7 @@ public class Pengolah {
         }
 
         void proses(double[] y, int ch) {
-            if (eqOn) for (int c = 0; c < ch; c++) { double v = y[c]; v = eqHp[c].proses(v); v = eqPres[c].proses(v); v = eqAir[c].proses(v); y[c] = v; }
+            if (eqOn) for (int c = 0; c < ch; c++) { double v = y[c]; v = eqHp[c].proses(v); v = eqMud[c].proses(v); v = eqPres[c].proses(v); v = eqAir[c].proses(v); y[c] = v; }
             if (kOn) {
                 double lvl = 0; for (int c = 0; c < ch; c++) { double a = Math.abs(y[c]); if (a > lvl) lvl = a; }
                 kEnv += (lvl > kEnv ? kAtt : kRel) * (lvl - kEnv);
@@ -874,6 +878,7 @@ public class Pengolah {
             }
             if (gOn) {
                 if (gModOn) { gmPhase += 2 * Math.PI * gmRate / sr; if (gmPhase > 2 * Math.PI) gmPhase -= 2 * Math.PI; }
+                double acc0 = 0, acc1 = 0, dry0 = y[0], dry1 = ch > 1 ? y[1] : 0;
                 for (int c = 0; c < ch; c++) {
                     double dry = y[c];
                     float[] pb = gPre[c]; int pw = gPreW[c];
@@ -889,8 +894,14 @@ public class Pengolah {
                     if (gLowOn) { // potong rendah pada ekor (one-pole high-pass)
                         double hp = gHpA * (gHpY[c] + acc - gHpX[c]); gHpX[c] = acc; gHpY[c] = hp; acc = hp;
                     }
-                    y[c] = dry * gDry + acc * gWet;
+                    if (c == 0) acc0 = acc; else acc1 = acc;
                 }
+                if (gWidth > 0 && ch == 2) { // lebar stereo: ekor gaung saja (M/S), suara utama tetap di tengah, aman mono
+                    double mid = (acc0 + acc1) * 0.5, side = (acc0 - acc1) * 0.5 * (1 + gWidth * 1.3);
+                    acc0 = mid + side; acc1 = mid - side;
+                }
+                y[0] = dry0 * gDry + acc0 * gWet;
+                if (ch > 1) y[1] = dry1 * gDry + acc1 * gWet;
             }
             if (eOn) {
                 if (ch == 2) {
